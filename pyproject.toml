@@ -27,7 +27,7 @@ dependencies = [
     # PySide6 6.12.0 crashes on Linux (none_dealloc, refcount corruption in
     # the Qt GUI tests); the 6.11 series is stable. Drop the cap when a fixed
     # 6.12.x is released.
-    "PySide6 >= 6.4.0, < 6.12",                     # gui
+    "PySide6 >= 6.4.0, < 6.13",                     # gui
     "PySide6 >= 6.5.0 ; platform_system == 'Windows'",  # gui
     "pygit2 >= 1.16",                               # core.util, devices.git
     "pygit2 >= 1.19; python_version >= '3.14'",     # core.util, devices.git (Py 3.14+)
