@@ -31,19 +31,17 @@ dynamic: true
 
 skill:
   skills:
-    - name: Installation
-      file: skills/install/SKILL.md
     - name: Migration
-      file: skills/migration/SKILL.md
+      file: ../skills/migration/SKILL.md
     - name: Security
-      file: skills/security/SKILL.md
+      file: ../skills/security/SKILL.md
     - name: Write Control
-      file: skills/writeControl/SKILL.md
+      file: ../skills/writeControl/SKILL.md
 
 # Logo & Favicon
 # ---------------
 # Point to a single logo file (replaces the text title in the navbar):
-logo: media/matr1x-matrix-gui.svg
+logo: ../media/matr1x-matrix-gui.svg
 #favicon: media/matr1x-matrix-gui.svg
 #
 # For light/dark variants:
@@ -53,7 +51,7 @@ logo: media/matr1x-matrix-gui.svg
 #
 # To show the text title alongside the logo, add: show_title: true
 
-github_style: icon
+repo_style: icon
 
 # Funding / Copyright Holder
 # --------------------------
@@ -273,14 +271,16 @@ reference:
 # .well-known/ discovery, and sitemaps.
 # site_url: "https://your-org.github.io/your-package/"
 
-# Site Settings
-# -------------
-site:
-  theme: sandstone # Quarto theme
-  css: media/great-docs.css # Custom CSS overrides (copied into the build)
-#   toc: true                  # Show table of contents (default: true)
-#   toc-depth: 2               # TOC heading depth (default: 2)
-#   toc-title: On this page    # TOC title (default: "On this page")
+# Quarto Settings
+# ----------------
+quarto:
+  format:
+    html:
+      theme: sandstone # Quarto theme
+      css: ../media/great-docs.css # Custom CSS overrides (copied into the build)
+#     toc: true                  # Show table of contents (default: true)
+#     toc-depth: 2               # TOC heading depth (default: 2)
+#     toc-title: On this page    # TOC title (default: "On this page")
 
 # Jupyter Kernel
 # --------------

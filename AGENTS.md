@@ -30,18 +30,22 @@ providing command line and GUI tools for measurements and data analysis.
   `tests/data`, shared path fixtures in `tests/conftest.py`. Tests write
   their outputs to pytest's `tmp_path` and must not create files in the
   repository tree.
-- `user_guide`: The user guide, built into a website via great-docs.
-  `great-docs/` is the generated output (do not edit), `media/` holds
-  the documentation images, `skills/` holds agent skills, `templates/`
-  the changelog template.
+- `docs`: The documentation source, built into a website via
+  great-docs (`docs/great-docs.yml` is the configuration).
+  `docs/user_guide` holds the user guide, `docs/_quarto/` and
+  `docs/_site/` the generated output (do not edit). `skills/` at the
+  repository root holds the agent skills, `media/` the documentation
+  images, `templates/` the changelog template.
+- `.github`: GitHub repository configuration: CI workflows, Dependabot,
+  CODEOWNERS and the [contributing guidelines](.github/CONTRIBUTING.md).
 
 ## Public API
 
-- The supported public API is pinned in `great-docs.yml` (reference
-  section) and verified by `tests/test_public_api.py` against
-  `tests/data/public_api_snapshot.json`. It is subject to the
+- The supported public API is pinned in `docs/great-docs.yml`
+  (reference section) and verified by `tests/test_public_api.py`
+  against `tests/data/public_api_snapshot.json`. It is subject to the
   deprecation lifecycle described in
-  `user_guide/60_development/05_deprecation.md`.
+  `docs/user_guide/60_development/05_deprecation.md`.
 - Anything **not** listed in the public API may be renamed or removed in
   any release **without** a compatibility layer. Do not add alias
   classes, re-export shims, or legacy names for non-public items.
@@ -98,8 +102,9 @@ like:
 ## Guidelines
 
 - Before starting a task, check `skills/` for an agent skill matching
-  the task (e.g. `writeControl` for new control GUIs, `migration` for
-  package migrations) and follow its `SKILL.md`.
+  the task (e.g. [writeControl](skills/writeControl/SKILL.md) for new
+  control GUIs, [migration](skills/migration/SKILL.md) for package
+  migrations) and follow its `SKILL.md`.
 - Only change the code parts required for the change; do not touch
   other parts of the code.
 - Commit messages must fit on a single line of less than 50
