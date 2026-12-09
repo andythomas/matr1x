@@ -193,7 +193,7 @@ class MergedSystem(System):
             if not subsystem.stateful and parameter in self.parameters:
                 print(f"removing duplicated column {parameter.name} from merged system")  # noqa: T201
                 continue
-            self.parameters.append(parameter)
+            self._parameters.append(parameter)
             self._parameter_owners.append((subsystem, local_index))
 
     @staticmethod

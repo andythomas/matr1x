@@ -673,7 +673,7 @@ class System:
         self.merged_system: System | None = None
         self._reporter: Callable[[MeasurementData], None] | None = None
         # initialize lists for later use
-        self.parameters: list[Parameter] = []
+        self._parameters: list[Parameter] = []
 
         # initialize devices dict
         self.devs = {}
@@ -1203,10 +1203,9 @@ class System:
         trigger_args: tuple[Any] | list[Any] | None = None,
         trigger_kwargs: dict[str, Any] | None = None,
     ):
-        """Add a `Parameter` to the list of parameters.
+        """Add a `Parameter` imperatively to the system parameters.
 
-        Also stores the parameter as a class variable on the system
-        class, with a unique name derived from all entries of `name`.
+        Legacy alternative to declaring parameters as class variables.
         """
         parameter = Parameter(
             name,
@@ -1224,17 +1223,7 @@ class System:
             trigger_args=trigger_args,
             trigger_kwargs=trigger_kwargs,
         )
-        self.parameters.append(parameter)
-        setattr(type(self), self.parameter_class_var_name(name), parameter)
-
-    @staticmethod
-    def parameter_class_var_name(name: str | list[str]) -> str:
-        """Return a unique, valid class variable name derived from all name entries."""
-        entries = name if isinstance(name, (list, tuple)) else [name]
-        identifier = "_".join(re.sub(r"\W", "_", entry) for entry in entries)
-        if not identifier.isidentifier():
-            identifier = f"_{identifier}"
-        return identifier
+        self._parameters.append(parameter)
 
     def add_dev(self, name, descriptor, args=None, kwargs=None, config_params=None):
         """
@@ -1267,6 +1256,14 @@ class System:
         self._devs_init[name] = entry
         if config_params is not None:
             self.system_config_params[name] = config_params
+
+    @property
+    def parameters(self) -> list[Parameter]:
+        """Return the declared and imperatively added measurement parameters."""
+        declared: list[Parameter] = []
+        for cls in reversed(type(self).__mro__):
+            declared.extend(value for value in vars(cls).values() if isinstance(value, Parameter))
+        return declared + self._parameters
 
     @property
     def columns(self) -> list[str | list[str]]:
@@ -1450,9 +1447,8 @@ class System:
         return outfile
 
     def clear_parameters(self) -> None:
-        """Clear all system parameters."""
-        # del self.parameters
-        self.parameters = []
+        """Clear the parameters added imperatively via add_param."""
+        self._parameters = []
 
     def _inform_exception(self, i, func, action):
         """
