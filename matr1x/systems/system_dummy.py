@@ -16,7 +16,7 @@
 """Minimal system for testing and demonstration purposes."""
 
 # a dummy device is used to make it runable
-from matr1x.core.system import Device, System
+from matr1x.core.system import Device, Parameter, System
 from matr1x.devices.dummy import dummy
 
 
@@ -27,15 +27,16 @@ class Dummy(System):
     # upon start of the measurement; declaration alone never opens it.
     dev = Device(dummy, args=("TCPIP::localhost::10007::SOCKET",))
 
+    # The setter/getter entries reference the device by name and
+    # attribute, e.g. self.devs["dev"].p2.
+    dev_p2 = Parameter(
+        "dev p2",  # parameter name, must be unique
+        "cnt",  # parameter unit for the data file header
+        ["dev", "p2"],  # setter attribute/function
+        ["dev", "p2"],  # getter attribute/function
+    )
+
     def __init__(self):
-        """Initialize the dummy measurement parameter."""
+        """Initialize the dummy system metadata."""
         super().__init__()
         self.dcdata["source"] = "dummy system for testing matr1x-matrix"
-
-        # define columns for measurement
-        self.add_param(
-            "dev p2",  # parameter name, must be unique
-            "cnt",  # parameter unit for the data file header
-            ["dev", "p2"],  # setter attribute/function is self.devs["dev"].p2
-            ["dev", "p2"],  # getter attribute/function is self.devs["dev"].p2
-        )

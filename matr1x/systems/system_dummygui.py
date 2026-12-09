@@ -19,7 +19,7 @@
 # ============================
 
 from matr1x.control import control_dummy
-from matr1x.core.system import Device, System
+from matr1x.core.system import Device, Parameter, System
 
 # ============================
 
@@ -37,14 +37,13 @@ class GuiIntegration(System):
         kwargs={"name": "control-dummy"},
     )
 
+    # Parameters reference the control GUI device by name.
+    guiv1 = Parameter("guiv1", "int", ["gui", "v1"], ["gui", "v1"])
+    guiv2v3 = Parameter(["guiv2", "guiv3"], ["float", "float"], ["gui", "v2v3"], ["gui", "v2v3"])
+    guiv4 = Parameter("guiv4", "bool", ["gui", "v4"], ["gui", "v4"])
+    guiv5 = Parameter("guiv5", "float", None, ["gui", "v5"])
+
     def __init__(self):
-        """Initialize the control GUI parameters."""
+        """Initialize the GUI system metadata."""
         super().__init__()
         self.dcdata["source"] = "dummy system with GUI for testing matr1x-matrix"
-        # ============================
-        # define columns for measurement
-        # ============================
-        self.add_param("guiv1", "int", ["gui", "v1"], ["gui", "v1"])
-        self.add_param(["guiv2", "guiv3"], ["float", "float"], ["gui", "v2v3"], ["gui", "v2v3"])
-        self.add_param("guiv4", "bool", ["gui", "v4"], ["gui", "v4"])
-        self.add_param("guiv5", "float", None, ["gui", "v5"])

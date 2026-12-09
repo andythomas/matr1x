@@ -34,7 +34,7 @@ from matr1x.core.models import (
     SciFloat,
     SystemConfigModel,
 )
-from matr1x.core.system import ConfigRef, Device, System
+from matr1x.core.system import ConfigRef, Device, Parameter, System
 from matr1x.devices.dummy import dummy
 
 
@@ -102,6 +102,25 @@ class Feature(System):
         config_params={"p2": "p2"},
     )
 
+    # Parameters reference the devices above by name; string entries
+    # resolve to system methods (set_dev2_p1/get_dev2_p1).
+    dev1_p3 = Parameter(
+        ["dev1 p3a", "dev1 p3b"],
+        ["cnta", "cntb"],
+        ["dev1", "p3"],
+        ["dev1", "p3"],
+    )
+    dev1_p2 = Parameter(
+        "dev1 p2",
+        "cnt",
+        setter=["dev1", "p2"],
+        getter=["dev1", "p2"],
+        trigger=["dev1", "trg"],
+        default=5.0,
+    )
+    dev1_p1 = Parameter("dev1 p1", "cnt", None, ["dev1", "p1"])
+    dev2_p1 = Parameter("dev2 p1", "cnt", "set_dev2_p1", "get_dev2_p1")
+
     def __init__(self):
         """
         Initialize the system.
@@ -116,31 +135,6 @@ class Feature(System):
 
         self.dcdata["source"] = "Dummy feature system"
         self.dcdata["publisher"] = "matr1x measurement suite"
-
-        # ============================
-        # define columns for measurement
-        # ============================
-        # first parameter is column name, second is units,
-        # Further parameters are the set and read functions (keyword setter/getter).
-        # Those can be specified as callable function or as list with the entries
-        # [device_name, method, optional (extra) arguments, optional keyword arguments]
-        # Alternatively a string can be passed, which resolves to a function of self,
-        # i.e., has to be defined in the system.
-        # Further keyword arguments include the trigger function, chunks
-        # (=length of readout array, used only for HDF5 systems), and a default value
-        # to be used when setting the device (used if no value is specified
-        # in the sweep file)
-        self.add_param(["dev1 p3a", "dev1 p3b"], ["cnta", "cntb"], ["dev1", "p3"], ["dev1", "p3"])
-        self.add_param(
-            "dev1 p2",
-            "cnt",
-            setter=["dev1", "p2"],
-            getter=["dev1", "p2"],
-            trigger=["dev1", "trg"],
-            default=5.0,
-        )
-        self.add_param("dev1 p1", "cnt", None, ["dev1", "p1"])
-        self.add_param("dev2 p1", "cnt", "set_dev2_p1", "get_dev2_p1")
 
     def get_dev2_p1(self):
         """
