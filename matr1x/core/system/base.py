@@ -366,6 +366,243 @@ class Parameter:
         raise TypeError(f"Invalid type, expected {cast}")
 
 
+class ConfigRef:
+    """Reference to a system config attribute, resolved at instantiation."""
+
+    def __init__(self, key: str):
+        """Initialize the reference to one config attribute.
+
+        Parameters
+        ----------
+        key : str
+            Name of the attribute on the system config model.
+
+        Raises
+        ------
+        ValueError
+            If the key is empty.
+        """
+        if not key:
+            raise ValueError("config reference key must not be empty")
+        self.key = key
+
+    def resolve(self, system: System) -> Any:
+        """Return the config value from the given system."""
+        try:
+            return getattr(system.config, self.key)
+        except AttributeError as error:
+            raise ValueError(
+                f"config key '{self.key}' referenced by device "
+                f"'{system.__class__.__name__}' does not exist"
+            ) from error
+
+    def __eq__(self, other: object) -> bool:
+        """Define equivalence of config references."""
+        return isinstance(other, ConfigRef) and self.key == other.key
+
+    def __hash__(self) -> int:
+        """Define the hash of a config reference."""
+        return hash((type(self).__name__, self.key))
+
+    def __repr__(self) -> str:
+        """Return a readable representation."""
+        return f"{type(self).__name__}({self.key!r})"
+
+
+class DeviceRef:
+    """Reference to another device's attribute, resolved at instantiation."""
+
+    def __init__(self, device_name: str, attr: str):
+        """Initialize the reference to one device attribute.
+
+        Parameters
+        ----------
+        device_name : str
+            Name of the referenced device on the same system.
+        attr : str
+            Attribute of that device to read at resolution time.
+
+        Raises
+        ------
+        ValueError
+            If either entry is empty.
+        """
+        for value, label in [(device_name, "device name"), (attr, "attribute")]:
+            if not value:
+                raise ValueError(f"device reference {label} must not be empty")
+        self.device_name = device_name
+        self.attr = attr
+
+    def resolve(self, system: System) -> Any:
+        """Return the attribute value from the referenced device.
+
+        The referenced device must already be instantiated, which is
+        the case when devices are resolved during `System.set()` in
+        declaration order.
+        """
+        entry = system.devs.get(self.device_name)
+        if entry is None:
+            raise ValueError(
+                f"device '{self.device_name}' referenced by '{system.__class__.__name__}' "
+                "is not declared"
+            )
+        if isinstance(entry, list):
+            raise ValueError(  # noqa: TRY004 - ordering issue, not a type issue
+                f"device '{self.device_name}' referenced by '{system.__class__.__name__}' "
+                "must be declared before the referencing device"
+            )
+        try:
+            return getattr(entry, self.attr)
+        except AttributeError as error:
+            raise ValueError(
+                f"device '{self.device_name}' has no attribute '{self.attr}'"
+            ) from error
+
+    def __eq__(self, other: object) -> bool:
+        """Define equivalence of device references."""
+        return (
+            isinstance(other, DeviceRef)
+            and self.device_name == other.device_name
+            and self.attr == other.attr
+        )
+
+    def __hash__(self) -> int:
+        """Define the hash of a device reference."""
+        return hash((type(self).__name__, self.device_name, self.attr))
+
+    def __repr__(self) -> str:
+        """Return a readable representation."""
+        return f"{type(self).__name__}({self.device_name!r}, {self.attr!r})"
+
+
+def _check_declaration(
+    device_class: Callable,
+    args: tuple | list | None,
+    kwargs: dict | None,
+    config_params: dict | None,
+    states: tuple[str, ...] | None,
+) -> None:
+    """Validate the arguments of a device declaration."""
+    if not callable(device_class):
+        raise TypeError(f"device class must be callable, got {device_class!r}")
+    _check_states(states)
+
+
+def _check_states(states: tuple[str, ...] | None) -> None:
+    """Validate the states entry of a device declaration."""
+    if states is None:
+        return
+    if not states:
+        raise ValueError("states must not be empty")
+    if len(set(states)) != len(states):
+        raise ValueError("states must be unique")
+
+
+def _resolve_value(value: Any, system: System) -> Any:
+    """Resolve references in a device argument or keyword value.
+
+    `ConfigRef` and `DeviceRef` instances are replaced by the values
+    they point to; all other values pass through unchanged.
+    """
+    if isinstance(value, (ConfigRef, DeviceRef)):
+        return value.resolve(system)
+    return value
+
+
+class Device:
+    """Declare a device on a system, instantiated lazily at set() time.
+
+    Place instances as class variables of a `System` subclass::
+
+        class Feature(System):
+            dev1 = Device(dummy, args=("TCPIP::localhost::10007::SOCKET",))
+
+    The device class is never instantiated at declaration time.
+    Instantiation happens in `System.set()`, attribute access before
+    that raises an error.
+
+    Parameters
+    ----------
+    device_class : type or callable
+        Device class instantiated with the given args and kwargs.
+    args : tuple or list, optional
+        Positional arguments for instantiation; entries may be
+        `ConfigRef` or `DeviceRef` instances resolved at set() time.
+    kwargs : dict, optional
+        Keyword arguments for instantiation, same reference support.
+    config_params : dict, optional
+        Query configuration for the device, see `System.add_dev`.
+    states : tuple of str, optional
+        States of a stateful system this device belongs to. If given,
+        the device is only available on instances in one of these
+        states and class-level access is rejected.
+    name : str, optional
+        Device name; defaults to the name of the class variable.
+
+    Raises
+    ------
+    TypeError
+        If the types of the arguments are incorrect.
+    ValueError
+        If the arguments are inconsistent.
+    """
+
+    def __init__(
+        self,
+        device_class: Callable,
+        args: tuple | list | None = None,
+        kwargs: dict | None = None,
+        config_params: dict | None = None,
+        states: tuple[str, ...] | None = None,
+        name: str | None = None,
+    ):
+        _check_declaration(device_class, args, kwargs, config_params, states)
+        self.device_class = device_class
+        self.args: tuple | list = tuple(args) if args is not None else ()
+        self.kwargs: dict = dict(kwargs) if kwargs is not None else {}
+        self.config_params: dict = dict(config_params) if config_params is not None else {}
+        self.states = states
+        self.name: str | None = name
+        self._shared: Any = None  # instantiated device for stateless access
+
+    def __set_name__(self, owner: type, name: str) -> None:
+        """Record the class variable name if no explicit name was given."""
+        if self.name is None:
+            self.name = name
+
+    def active_for(self, state: str | None) -> bool:
+        """Return whether the device is available in the given state."""
+        return self.states is None or (state is not None and state in self.states)
+
+    def __get__(self, obj: System | None, owner: type | None = None) -> Any:
+        """Return the instantiated device, enforcing the set() contract."""
+        name = self.name or "<unnamed>"
+        if obj is None:
+            if self.states is not None:
+                raise AttributeError(
+                    f"stateful device '{name}': access it via a system instance, "
+                    "the state is only known per instance"
+                )
+            if self._shared is None:
+                raise RuntimeError(
+                    f"device '{name}' is not initialized; call set() on a system instance first"
+                )
+            return self._shared
+        if not self.active_for(obj.state):
+            raise AttributeError(f"device '{name}' is not available in state '{obj.state}'")
+        entry = obj.devs.get(name)
+        if entry is None or isinstance(entry, list):
+            raise RuntimeError(
+                f"device '{name}' is not initialized; call set() on the system first"
+            )
+        return entry
+
+    def __repr__(self) -> str:
+        """Return a readable representation."""
+        class_name = getattr(self.device_class, "__name__", repr(self.device_class))
+        return f"{type(self).__name__}({class_name}, name={self.name!r})"
+
+
 class System:
     """
     Define a measurement setup/system.
@@ -441,6 +678,8 @@ class System:
         # initialize devices dict
         self.devs = {}
         self._devs_init = {}  # variable holding dev init info for reopeneing
+        self._class_devices: dict[str, Device] = {}
+        self._class_device_names: set[str] = set()
         self.query_dict = {}  # store device information query
 
         # Allow warnings
@@ -479,6 +718,34 @@ class System:
             format="text/plain; charset=UTF-8",
             language="en",
         )
+
+        # register devices declared as class variables
+        self._register_class_devices()
+
+    def _register_class_devices(self) -> None:
+        """Register devices declared as class variables in the device dict."""
+        for cls in reversed(type(self).__mro__):
+            for value in vars(cls).values():
+                if isinstance(value, Device) and value.active_for(self._state):
+                    self._register_class_device(value)
+
+    def _register_class_device(self, device: Device) -> None:
+        """Register a single class-declared device in the device dict."""
+        name = device.name or ""
+        if name in self._class_device_names:
+            return
+        if name in self.devs:
+            raise ValueError(
+                f"device '{name}' declared as class variable conflicts "
+                "with an already registered device"
+            )
+        self._class_device_names.add(name)
+        self._class_devices[name] = device
+        entry = [device.device_class, device.args, device.kwargs]
+        self.devs[name] = entry
+        self._devs_init[name] = entry
+        if device.config_params:
+            self.system_config_params[name] = device.config_params
 
     @staticmethod
     def _is_config_scheme(value: object) -> TypeGuard[ConfigScheme]:
@@ -936,25 +1203,38 @@ class System:
         trigger_args: tuple[Any] | list[Any] | None = None,
         trigger_kwargs: dict[str, Any] | None = None,
     ):
-        """Add a `Parameter` to the list of parameters."""
-        self.parameters.append(
-            Parameter(
-                name,
-                unit,
-                setter=setter,
-                getter=getter,
-                default=default,
-                dtypes=dtype,
-                trigger=trigger,
-                chunks=chunks,
-                setter_args=setter_args,
-                setter_kwargs=setter_kwargs,
-                getter_args=getter_args,
-                getter_kwargs=getter_kwargs,
-                trigger_args=trigger_args,
-                trigger_kwargs=trigger_kwargs,
-            )
+        """Add a `Parameter` to the list of parameters.
+
+        Also stores the parameter as a class variable on the system
+        class, with a unique name derived from all entries of `name`.
+        """
+        parameter = Parameter(
+            name,
+            unit,
+            setter=setter,
+            getter=getter,
+            default=default,
+            dtypes=dtype,
+            trigger=trigger,
+            chunks=chunks,
+            setter_args=setter_args,
+            setter_kwargs=setter_kwargs,
+            getter_args=getter_args,
+            getter_kwargs=getter_kwargs,
+            trigger_args=trigger_args,
+            trigger_kwargs=trigger_kwargs,
         )
+        self.parameters.append(parameter)
+        setattr(type(self), self.parameter_class_var_name(name), parameter)
+
+    @staticmethod
+    def parameter_class_var_name(name: str | list[str]) -> str:
+        """Return a unique, valid class variable name derived from all name entries."""
+        entries = name if isinstance(name, (list, tuple)) else [name]
+        identifier = "_".join(re.sub(r"\W", "_", entry) for entry in entries)
+        if not identifier.isidentifier():
+            identifier = f"_{identifier}"
+        return identifier
 
     def add_dev(self, name, descriptor, args=None, kwargs=None, config_params=None):
         """
@@ -1579,6 +1859,8 @@ class System:
                     # and optionally kwargs in dev[2]
                     cls, devargs = dev[:2]
                     devkwargs = dev[2] if len(dev) > 2 else {}
+                    # resolve ConfigRef/DeviceRef entries in args and kwargs
+                    devargs, devkwargs = self._resolve_device_refs(devargs, devkwargs)
                     if len(devargs) > 1 and "sharedwith" in devargs[0]:
                         # need to get connection from other device
                         devargs = list(devargs)
@@ -1596,7 +1878,22 @@ class System:
                 # device was already initialized prior the set call.
                 # do not try to reinitialize or something is amiss.
                 pass
+        self._sync_class_device_cache()
         self.opened = True
+
+    def _resolve_device_refs(self, devargs, devkwargs):
+        """Resolve ConfigRef/DeviceRef entries in device args and kwargs."""
+        args = tuple(_resolve_value(arg, self) for arg in devargs)
+        kwargs = {key: _resolve_value(val, self) for key, val in devkwargs.items()}
+        return args, kwargs
+
+    def _sync_class_device_cache(self) -> None:
+        """Sync the shared instance cache of stateless class devices."""
+        for name, descriptor in self._class_devices.items():
+            if descriptor.states is None:
+                dev = self.devs.get(name)
+                if not isinstance(dev, list):
+                    descriptor._shared = dev
 
     def query(self) -> dict[str, dict[str, Any]]:
         """
@@ -1718,6 +2015,9 @@ class System:
                     logger.exception("Could not close adapter of device '%s'", name)
         # reset devs dictionary to allow reopening
         self.devs.update(self._devs_init)
+        # clear the shared instance cache of stateless class devices
+        for descriptor in self._class_devices.values():
+            descriptor._shared = None
 
     @cached_property
     def methods_and_variables(self) -> tuple[list[SystemMethod], list[SystemVariable]]:
@@ -2161,6 +2461,8 @@ class StatefulSystem(System):
             )
         super().__init__()
         self._state = state
+        # register stateful devices now that the state is known
+        self._register_class_devices()
 
     def load_config(
         self,
