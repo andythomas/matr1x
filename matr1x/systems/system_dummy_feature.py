@@ -34,7 +34,7 @@ from matr1x.core.models import (
     SciFloat,
     SystemConfigModel,
 )
-from matr1x.core.system import System
+from matr1x.core.system import ConfigRef, Device, System
 from matr1x.devices.dummy import dummy
 
 
@@ -87,11 +87,26 @@ class FeatureConfig(SystemConfigModel):
 class Feature(System):
     """Measurement system for dummy feature demonstration."""
 
+    # Devices are instantiated when set() is called upon start of the
+    # measurement; declaration alone never opens them. The addresses
+    # are resolved from the config via ConfigRef at that time.
+    dev1 = Device(
+        dummy,
+        args=(ConfigRef("dev1_address"),),
+        kwargs={"p1": 5, "p4": [5, 3, 2, 1]},
+        config_params={"p4": "p4"},
+    )
+    dev2 = Device(
+        dummy,
+        args=(ConfigRef("dev2_address"),),
+        config_params={"p2": "p2"},
+    )
+
     def __init__(self):
         """
         Initialize the system.
 
-        Initializes the measurement system by setting up
+        Initializes the dummy feature system by setting up
         default configurations, updating them from user settings, and
         initializing data collection attributes.
         """
@@ -101,39 +116,7 @@ class Feature(System):
 
         self.dcdata["source"] = "Dummy feature system"
         self.dcdata["publisher"] = "matr1x measurement suite"
-        # ========================================================================
-        # This is the main system area.
-        # Device definition and configuration takes place here, but devices do
-        # not yet get opened!
-        #
-        # IMPORTANT:
-        #   The devices are not allowed to be opened here!
-        #   Otherwise the import would block any other use of the devices.
-        #   Make sure to adhere to this or errors will occur!
-        # ========================================================================
-        # device initialization is done by providing the class name of the device
-        # together with the constructor arguments needed to initialize the class later
-        # Here dev1, dev2 will be initialized when self.set() is called.
-        # The third parameter (args) accepts a list/tuple (even for single parameter!)
-        # of arguments that is passed upon device initialization when self.set() is
-        # called.
-        # The fourth parameter (kwargs) accepts a dictionary with keyword arguments.
-        # The fifth parameter (config_params) can be a dictionary specifying possible
-        # query options which allow to readout the configuration of a device which will
-        # be stored in the data file header.
-        self.add_dev(
-            "dev1",
-            dummy,
-            args=(self.config.dev1_address,),
-            kwargs={"p1": 5, "p4": [5, 3, 2, 1]},
-            config_params={"p4": "p4"},
-        )
-        self.add_dev(
-            "dev2",
-            dummy,
-            args=(self.config.dev2_address,),
-            config_params={"p2": "p2"},
-        )
+
         # ============================
         # define columns for measurement
         # ============================

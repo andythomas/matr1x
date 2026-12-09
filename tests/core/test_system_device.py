@@ -130,7 +130,7 @@ def test_stateful_instance_access_after_set():
 def test_device_validation():
     """Check validation of declaration arguments."""
     with pytest.raises(TypeError):
-        Device("not a class")
+        Device("not a class")  # ty: ignore[invalid-argument-type]
     with pytest.raises(ValueError, match="empty"):
         Device(FakeDevice, states=())
     with pytest.raises(ValueError, match="unique"):

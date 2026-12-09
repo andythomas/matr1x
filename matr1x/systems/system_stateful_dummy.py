@@ -12,7 +12,7 @@ from types import MappingProxyType
 from pydantic import Field
 
 from matr1x.core.models import LocalTCPIPSocketVisaResource, SystemConfigModel
-from matr1x.core.system import StatefulSystem
+from matr1x.core.system import ConfigRef, Device, StatefulSystem
 from matr1x.devices.dummy import dummy
 
 
@@ -38,6 +38,29 @@ class StatefulDummy(StatefulSystem):
         }
     )
 
+    # One device declaration per state, so that device names stay
+    # unique across merged state instances. Declaration alone never
+    # opens a device; it is instantiated when set() is called and its
+    # arguments are resolved from the state-scoped config via ConfigRef.
+    primary = Device(
+        dummy,
+        args=(ConfigRef("address"),),
+        kwargs={"p2": ConfigRef("initial_p2")},
+        states=("primary",),
+    )
+    primary_fast = Device(
+        dummy,
+        args=(ConfigRef("address"),),
+        kwargs={"p2": ConfigRef("initial_p2")},
+        states=("primary_fast",),
+    )
+    secondary = Device(
+        dummy,
+        args=(ConfigRef("address"),),
+        kwargs={"p2": ConfigRef("initial_p2")},
+        states=("secondary",),
+    )
+
     def __init__(self, state: str):
         """Initialize the dummy system in one predefined state."""
         super().__init__(state)
@@ -45,12 +68,6 @@ class StatefulDummy(StatefulSystem):
         self.load_config(
             StatefulDummyConfig,
             "matr1x.systems.system_stateful_dummy",
-        )
-        self.add_dev(
-            state,
-            dummy,
-            args=(getattr(self.config, "address", ""),),
-            kwargs={"p2": self.config.initial_p2},
         )
         self.add_param(
             f"{state} p2",

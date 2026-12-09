@@ -30,7 +30,7 @@ https://davis.lbl.gov/Manuals/HDF5-1.8.7/Advanced/Chunking/index.html
 # ============================
 import numpy
 
-from matr1x.core.system import System
+from matr1x.core.system import Device, System
 from matr1x.devices.dummy import dummy
 
 
@@ -46,6 +46,10 @@ class Hdf5(System):
     with HDF5 capabilities for testing purposes.
     """
 
+    # The device is instantiated when set() is called upon start of the
+    # measurement; declaration alone never opens it.
+    devhdf = Device(dummy, args=("TCPIP::localhost::10010::SOCKET",))
+
     def __init__(self):
         """
         Initialize the system.
@@ -54,17 +58,6 @@ class Hdf5(System):
         """
         super().__init__()
         self.dcdata["source"] = "dummy system with HDF5 for testing matr1x-matrix"
-        # ========================================================================
-        # This is the main system area.
-        # Device definition and configuration takes place here, but devices do
-        # not yet get opened!
-        #
-        # IMPORTANT:
-        #   The devices are not allowed to be opened here!
-        #   Otherwise the import would block any other use of the devices.
-        #   Make sure to adhere to this or errors will occur!
-        # ========================================================================
-        self.add_dev("devhdf", dummy, args=("TCPIP::localhost::10010::SOCKET",))
 
         # enforce HDF5 flag, will be set automatically if needed by any Parameter
         # self.hdf5 = True

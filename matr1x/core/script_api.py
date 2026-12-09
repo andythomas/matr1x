@@ -280,6 +280,9 @@ def _inject_decorator(instance: System, decorator: Callable[..., Any]) -> None:
             # called inside the _interrupt function should be added
             # here/not decorated.
             continue
+        if instance._is_declared_member(attr_name):
+            # declared devices and parameters are not instance methods
+            continue
         attr = getattr(instance, attr_name)
         if isinstance(attr, types.MethodType):
             decorated_attr = decorator(attr)

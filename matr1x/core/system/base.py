@@ -2032,12 +2032,20 @@ class System:
         for key in dir(self):
             if key in base_attrs or key.startswith("_") or key in parameter_methods:
                 continue
+            if self._is_declared_member(key):
+                continue
             method, variable = self._member_information(key, cls_name)
             if method is not None:
                 methods.append(method)
             elif variable is not None:
                 variables.append(variable)
         return methods, variables
+
+    def _is_declared_member(self, key: str) -> bool:
+        """Return True if the key declares a device or measurement parameter."""
+        return any(
+            isinstance(vars(cls).get(key), (Device, Parameter)) for cls in type(self).__mro__
+        )
 
     def _parameter_method_names(self) -> builtins.set[str]:
         """Return string-based parameter handlers excluded from system metadata."""

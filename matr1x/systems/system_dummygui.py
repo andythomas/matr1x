@@ -19,7 +19,7 @@
 # ============================
 
 from matr1x.control import control_dummy
-from matr1x.core.system import System
+from matr1x.core.system import Device, System
 
 # ============================
 
@@ -29,26 +29,18 @@ from matr1x.core.system import System
 class GuiIntegration(System):
     """Dummy system demonstrating integration of a control gui (control_dummy)."""
 
+    # The device is instantiated when set() is called upon start of the
+    # measurement; declaration alone never opens it.
+    gui = Device(
+        control_dummy.clientdevice,
+        args=("TCPIP::localhost::8897::SOCKET",),
+        kwargs={"name": "control-dummy"},
+    )
+
     def __init__(self):
-        """Initialize the control GUI device and its parameters."""
+        """Initialize the control GUI parameters."""
         super().__init__()
         self.dcdata["source"] = "dummy system with GUI for testing matr1x-matrix"
-        # ========================================================================
-        # This is the main system area.
-        # Device definition and configuration takes place here, but devices do
-        # not yet get opened!
-        #
-        # IMPORTANT:
-        #   The devices are not allowed to be opened here!
-        #   Otherwise the import would block any other use of the devices.
-        #   Make sure to adhere to this or errors will occur!
-        # ========================================================================
-        self.add_dev(
-            "gui",
-            control_dummy.clientdevice,
-            ("TCPIP::localhost::8897::SOCKET",),
-            kwargs={"name": "control-dummy"},
-        )
         # ============================
         # define columns for measurement
         # ============================

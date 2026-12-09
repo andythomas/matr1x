@@ -23,7 +23,7 @@ systems can be merged together.
 # Custom import area
 # ============================
 
-from matr1x.core.system import System
+from matr1x.core.system import Device, System
 from matr1x.devices.dummy import dummy
 
 # ============================
@@ -42,37 +42,19 @@ from matr1x.devices.dummy import dummy
 class MeasSystem(System):
     """Dummy measurement system for testing system merging."""
 
+    # The device is instantiated when set() is called upon start of the
+    # measurement; declaration alone never opens it.
+    devmeas = Device(
+        dummy,
+        args=("TCPIP::localhost::10005::SOCKET",),
+        kwargs={"p5": 5, "p4": [5, 3, 2, 1]},
+        config_params={"p4": "p4"},
+    )
+
     def __init__(self):
-        """Initialize the dummy measurement device and parameters."""
+        """Initialize the dummy measurement parameters."""
         super().__init__()
         self.dcdata["source"] = "dummy system for testing system merging"
-        # ========================================================================
-        # This is the main system area.
-        # Device definition and configuration takes place here, but devices do
-        # not yet get opened!
-        #
-        # IMPORTANT:
-        #   The devices are not allowed to be opened here!
-        #   Otherwise the import would block any other use of the devices.
-        #   Make sure to adhere to this or errors will occur!
-        # ========================================================================
-        # device initialization is done by providing the class name of the device
-        # together with the constructor arguments needed to initialize the class later
-        # Here devmeas will be initialized when self.set() is called.
-        # The third parameter (args) accepts a list/tuple (even for single parameter!)
-        # of arguments that is passed upon device initialization when self.set() is
-        # called.
-        # The fourth parameter (kwargs) accepts a dictionary with keyword arguments.
-        # The fifth parameter (config_params) can be a dictionary specifying possible
-        # query options which allow to readout the configuration of a device which will
-        # be stored in the data file header.
-        self.add_dev(
-            "devmeas",
-            dummy,
-            args=("TCPIP::localhost::10005::SOCKET",),
-            kwargs={"p5": 5, "p4": [5, 3, 2, 1]},
-            config_params={"p4": "p4"},
-        )
         # ============================
         # define columns for measurement
         # ============================
