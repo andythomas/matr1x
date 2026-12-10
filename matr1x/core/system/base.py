@@ -226,29 +226,7 @@ class _ParameterBase(Generic[_ValueT]):
         """Python identifier used for dot access, if declared in a class."""
         self.annotation: str = "Any"
         """Element type rendered for stub generation."""
-        # general error checking
-        if any([isinstance(name, (list, tuple)), isinstance(unit, (list, tuple))]):
-            if not (
-                isinstance(unit, (list, tuple))
-                and isinstance(name, (list, tuple))
-                and (dtypes is None or isinstance(dtypes, (list, type)))
-            ):
-                raise TypeError(
-                    "Name, unit must be of the same type"
-                    " together with dtypes "
-                    "(i.e. all list or all string, "
-                    "dtypes can also be None)"
-                )
-            if len(name) != len(unit):
-                raise ValueError("Name and unit have unequal length")
-            if dtypes is not None and len(name) != len(dtypes):
-                raise ValueError("Name and dtypes have unequal length")
-            for val, key in zip([chunks, default], ["chunks", "default"]):
-                if val is not None:
-                    if not isinstance(val, (list, tuple)):
-                        raise TypeError(f"{key} must be list if name is list")
-                    if len(name) != len(val):
-                        raise ValueError(f"{key} must have same length as name")
+        self._validate_column_shape(name, unit, dtypes, chunks, default)
 
         # set functions
         self.setter = setter
@@ -281,35 +259,63 @@ class _ParameterBase(Generic[_ValueT]):
         else:
             self.dtypes = self.verify(dtypes, str)
         # generate defaults or set to None
-        self.default: float | list[float] | None
-        if default is not None:
-            # make sure default are all floats or raise error
-            self.default = self.verify(default, (int, float))
-        else:
-            self.default = default
-        # generate or set chunks
+        self.default: float | list[float] | None = (
+            self.verify(default, (int, float)) if default is not None else default
+        )
+        self.chunks = self._normalize_chunks(chunks, name)
+
+    @staticmethod
+    def _validate_column_shape(
+        name: str | list[str] | None,
+        unit: str | list[str],
+        dtypes: str | list[str] | None,
+        chunks: int | list[int] | None,
+        default: float | list[float] | None,
+    ) -> None:
+        """Validate multi-column parameter inputs."""
+        if not any(isinstance(value, (list, tuple)) for value in (name, unit)):
+            return
+        if not all(isinstance(value, (list, tuple)) for value in (name, unit)):
+            raise TypeError(
+                "Name, unit must be of the same type"
+                " together with dtypes "
+                "(i.e. all list or all string, "
+                "dtypes can also be None)"
+            )
+        if dtypes is not None and not isinstance(dtypes, (list, type)):
+            raise TypeError(
+                "Name, unit must be of the same type"
+                " together with dtypes "
+                "(i.e. all list or all string, "
+                "dtypes can also be None)"
+            )
+        columns = cast("list[str]", name)
+        units = cast("list[str]", unit)
+        if len(columns) != len(units):
+            raise ValueError("Name and unit have unequal length")
+        if dtypes is not None and len(columns) != len(dtypes):
+            raise ValueError("Name and dtypes have unequal length")
+        for value, key in zip([chunks, default], ["chunks", "default"]):
+            if value is None:
+                continue
+            if not isinstance(value, (list, tuple)):
+                raise TypeError(f"{key} must be list if name is list")
+            if len(columns) != len(value):
+                raise ValueError(f"{key} must have same length as name")
+
+    def _normalize_chunks(
+        self, chunks: int | list[int] | None, name: str | list[str] | None
+    ) -> int | list[int]:
+        """Normalize chunks to one value per column."""
         if chunks is None:
             if isinstance(name, (list, tuple)):
-                self.chunks = [1 for i in name]
-            else:
-                self.chunks = 1
-        else:
-            # make sure chunks are all int or raise error
-            if isinstance(name, (list, tuple)):
-                # if multiple columns are present, check each set of chunks
-                # individually. Required as verify has depth limit of 1, so
-                # cannot work with nested lists as required for multi
-                # dimensional chunked columns
-                self.chunks = []
-                if isinstance(chunks, list):
-                    for chunk in chunks:
-                        self.chunks.append(self.verify(chunk, int))
-                else:
-                    raise TypeError(
-                        f"Invalid type, expected list for chunks, but received {chunks}."
-                    )
-            else:
-                self.chunks = self.verify(chunks, int)
+                return [1 for _ in name]
+            return 1
+        if isinstance(name, (list, tuple)):
+            if isinstance(chunks, list):
+                return [self.verify(chunk, int) for chunk in chunks]
+            raise TypeError(f"Invalid type, expected list for chunks, but received {chunks}.")
+        return self.verify(chunks, int)
 
     def __set_name__(self, owner: type, name: str) -> None:
         """Record the class-variable name and use it as the column name."""

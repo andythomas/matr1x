@@ -152,10 +152,6 @@
       {
         "name": "System::_device_query",
         "complexity": 26
-      },
-      {
-        "name": "_ParameterBase::__init__",
-        "complexity": 50
       }
     ]
   },
