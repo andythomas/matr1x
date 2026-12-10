@@ -34,7 +34,7 @@ from matr1x.core.models import (
     SystemSelectionInfo,
     UntypedConfigModel,
 )
-from matr1x.core.system.base import Parameter, StatefulSystem, System
+from matr1x.core.system.base import Parameter, ReadOnlyParameter, StatefulSystem, System
 
 logger = logging.getLogger(__name__)
 
@@ -96,9 +96,13 @@ class MergedSystem(System):
             self.add_param("timeUTC", "s", default=None, setter=time.sleep, getter=time.time)
             self._parameter_owners.append(None)
 
-    def _merge_subsystems(self) -> list[tuple[Parameter, System, int]]:
+    def _initial_parameters(self) -> list[Parameter | ReadOnlyParameter]:
+        """Return no declared parameters; merged parameters come from subsystems."""
+        return []
+
+    def _merge_subsystems(self) -> list[tuple[Parameter | ReadOnlyParameter, System, int]]:
         """Validate and merge all subsystem-owned values."""
-        parameter_entries: list[tuple[Parameter, System, int]] = []
+        parameter_entries: list[tuple[Parameter | ReadOnlyParameter, System, int]] = []
         seen_devices: dict[str, System] = {}
         seen_accessors: set[str] = set()
         selected_groups: dict[tuple[str, str], str] = {}
@@ -168,7 +172,9 @@ class MergedSystem(System):
             **{**self.sensitive_config.model_dump(), **subsystem.sensitive_config.model_dump()}
         )
 
-    def _validate_stateful_columns(self, entries: list[tuple[Parameter, System, int]]) -> None:
+    def _validate_stateful_columns(
+        self, entries: list[tuple[Parameter | ReadOnlyParameter, System, int]]
+    ) -> None:
         """Reject ambiguous output columns when a stateful system is present."""
         if not any(subsystem.stateful for subsystem in self.subsys):
             return
@@ -186,7 +192,9 @@ class MergedSystem(System):
                     )
                 seen_columns[column_name] = subsystem
 
-    def _add_merged_parameters(self, entries: list[tuple[Parameter, System, int]]) -> None:
+    def _add_merged_parameters(
+        self, entries: list[tuple[Parameter | ReadOnlyParameter, System, int]]
+    ) -> None:
         """Append parameters in their legacy order while tracking owners."""
         entries.sort(key=lambda entry: "timeUTC" in self._parameter_names(entry[0]))
         for parameter, subsystem, local_index in entries:
@@ -197,7 +205,7 @@ class MergedSystem(System):
             self._parameter_owners.append((subsystem, local_index))
 
     @staticmethod
-    def _parameter_names(parameter: Parameter) -> list[str]:
+    def _parameter_names(parameter: Parameter | ReadOnlyParameter) -> list[str]:
         """Return all column names represented by one parameter."""
         return parameter.name if isinstance(parameter.name, (list, tuple)) else [parameter.name]
 

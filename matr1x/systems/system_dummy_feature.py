@@ -34,7 +34,7 @@ from matr1x.core.models import (
     SciFloat,
     SystemConfigModel,
 )
-from matr1x.core.system import System
+from matr1x.core.system import Parameter, System
 from matr1x.devices.dummy import dummy
 
 
@@ -87,6 +87,23 @@ class FeatureConfig(SystemConfigModel):
 class Feature(System):
     """Measurement system for dummy feature demonstration."""
 
+    # Parameters declared as class variables are available as
+    # `system.Feature.dev1_p3` and `system.Feature.dev1_p2` in scripts.
+    dev1_p3: Parameter[list[float]] = Parameter(
+        name=["dev1 p3a", "dev1 p3b"],
+        unit=["cnta", "cntb"],
+        setter=["dev1", "p3"],
+        getter=["dev1", "p3"],
+    )
+    dev1_p2: Parameter[float] = Parameter(
+        name="dev1 p2",
+        unit="cnt",
+        setter=["dev1", "p2"],
+        getter=["dev1", "p2"],
+        trigger=["dev1", "trg"],
+        default=5.0,
+    )
+
     def __init__(self):
         """
         Initialize the system.
@@ -137,8 +154,10 @@ class Feature(System):
         # ============================
         # define columns for measurement
         # ============================
-        # first parameter is column name, second is units,
-        # Further parameters are the set and read functions (keyword setter/getter).
+        # Parameters declared as class variables above are registered first.
+        # The legacy add_param form remains available and appends below; the
+        # first argument is the column name, the second the unit. Further
+        # parameters are the set and read functions (keyword setter/getter).
         # Those can be specified as callable function or as list with the entries
         # [device_name, method, optional (extra) arguments, optional keyword arguments]
         # Alternatively a string can be passed, which resolves to a function of self,
@@ -147,15 +166,6 @@ class Feature(System):
         # (=length of readout array, used only for HDF5 systems), and a default value
         # to be used when setting the device (used if no value is specified
         # in the sweep file)
-        self.add_param(["dev1 p3a", "dev1 p3b"], ["cnta", "cntb"], ["dev1", "p3"], ["dev1", "p3"])
-        self.add_param(
-            "dev1 p2",
-            "cnt",
-            setter=["dev1", "p2"],
-            getter=["dev1", "p2"],
-            trigger=["dev1", "trg"],
-            default=5.0,
-        )
         self.add_param("dev1 p1", "cnt", None, ["dev1", "p1"])
         self.add_param("dev2 p1", "cnt", "set_dev2_p1", "get_dev2_p1")
 

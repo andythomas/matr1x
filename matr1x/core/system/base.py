@@ -26,12 +26,24 @@ import os
 import re
 import sys
 import time
+import types
 from collections.abc import Callable, Iterable, Mapping
 from functools import cached_property
 from operator import attrgetter
 from pathlib import Path
 from types import MappingProxyType
-from typing import Any, ClassVar, TypeGuard, TypeVar, cast
+from typing import (
+    Any,
+    ClassVar,
+    Generic,
+    Never,
+    TypeGuard,
+    TypeVar,
+    Union,
+    cast,
+    get_args,
+    get_origin,
+)
 
 from pydantic import BaseModel, ValidationError
 
@@ -69,6 +81,7 @@ ConfigValue = str | Callable[[], Any] | ConfigScheme
 ConfigParameter = dict[str, ConfigValue]
 
 T = TypeVar("T")
+_ValueT = TypeVar("_ValueT")
 
 
 class DcDict(dict):
@@ -140,7 +153,7 @@ class DcDict(dict):
             super().__setitem__(key, sep[1:] + value)
 
 
-class Parameter:
+class _ParameterBase(Generic[_ValueT]):
     """
     Define a measurement parameter.
 
@@ -188,10 +201,13 @@ class Parameter:
         If parameter types are incorrect.
     """
 
+    set_observer: ClassVar[Callable[..., None] | None] = None
+    """Optional callback invoked after a descriptor sets a parameter."""
+
     def __init__(
         self,
-        name: str | list[str],
-        unit: str | list[str],
+        name: str | list[str] | None = None,
+        unit: str | list[str] = "",
         setter=None,
         getter=None,
         default: float | list[float] | None = None,
@@ -206,6 +222,10 @@ class Parameter:
         trigger_kwargs: dict[str, Any] | None = None,
         label: str | None = None,
     ):
+        self.attr_name: str | None = None
+        """Python identifier used for dot access, if declared in a class."""
+        self.annotation: str = "Any"
+        """Element type rendered for stub generation."""
         # general error checking
         if any([isinstance(name, (list, tuple)), isinstance(unit, (list, tuple))]):
             if not (
@@ -243,12 +263,14 @@ class Parameter:
         self.trigger_kwargs: dict[str, Any] | None = trigger_kwargs
         # set identifiers
         self.unit: str | list[str] = self.verify(unit, str)
-        self.name: str | list[str] = self.verify(name, str)
+        self.name: str | list[str] = "" if name is None else self.verify(name, str)
         self.label: str
         if label:
             self.label = self.make_command_line_compatible(label)
-        else:
+        elif self.name:
             self.label = self.make_command_line_compatible(self.name)
+        else:
+            self.label = ""
         self.dtypes: str | list[str] | None
         if dtypes is None:
             # initialize dtypes to default value if unspecified
@@ -289,14 +311,58 @@ class Parameter:
             else:
                 self.chunks = self.verify(chunks, int)
 
+    def __set_name__(self, owner: type, name: str) -> None:
+        """Record the class-variable name and use it as the column name."""
+        self.attr_name = name
+        if not self.name:
+            self.name = name
+            if not self.label:
+                self.label = self.make_command_line_compatible(name)
+
+    @property
+    def settable(self) -> bool:
+        """Return whether the parameter has a setter."""
+        return self.setter is not None
+
+    def _index_on(self, instance: System) -> int:
+        """Return the index of this parameter on a system instance."""
+        for index, parameter in enumerate(instance.parameters):
+            if parameter is self:
+                return index
+        for index, parameter in enumerate(instance.parameters):
+            if parameter.attr_name is not None and parameter.attr_name == self.attr_name:
+                return index
+        raise RuntimeError(
+            f"Parameter '{self.attr_name or self.name}' is not registered on "
+            f"{instance.__class__.__name__}"
+        )
+
+    def __get__(self, instance: System | None, owner: type | None = None) -> _ValueT:
+        """Read the parameter from the device associated with the instance."""
+        if instance is None:
+            return cast(_ValueT, self)
+        if not instance.opened:
+            name = self.attr_name or self.name
+            raise RuntimeError(
+                f"Parameter '{name}' can only be read while the system is open; "
+                "call System.set() or measure_system() first."
+            )
+        return cast(_ValueT, instance.read_value(self._index_on(instance)))
+
     def __lt__(self, other: object) -> bool:
         """Define comparison function for sorting."""
-        return bool(isinstance(other, Parameter) and "timeUTC" in other.name)
+        return bool(
+            isinstance(other, _ParameterBase)
+            and other.name is not None
+            and "timeUTC" in other.name
+        )
 
     def __eq__(self, other: object) -> bool:
         """Define equivalence of parameters."""
         return bool(
-            isinstance(other, Parameter) and self.name == other.name and self.unit == other.unit
+            isinstance(other, _ParameterBase)
+            and self.name == other.name
+            and self.unit == other.unit
         )
 
     @staticmethod
@@ -366,6 +432,132 @@ class Parameter:
         raise TypeError(f"Invalid type, expected {cast}")
 
 
+class Parameter(_ParameterBase[_ValueT]):
+    """Declare a settable measurement parameter.
+
+    Use the descriptor as a class variable of a system to make the
+    parameter accessible as `system.MySystem.name` in matrix-script.
+    The attribute name is the column name unless `name=` is supplied.
+
+    Raises
+    ------
+    AttributeError
+        If the parameter has no setter.
+    """
+
+    def __set__(self, instance: System, value: _ValueT) -> None:
+        """Set the parameter through the device associated with the instance."""
+        if self.setter is None:
+            raise AttributeError(f"Parameter '{self.attr_name or self.name}' is read-only.")
+        result = instance.set_value(self._index_on(instance), cast(Any, value))
+        observer = type(self).set_observer
+        if observer is not None:
+            observer(instance, self, result)
+
+
+class ReadOnlyParameter(_ParameterBase[_ValueT]):
+    """Declare a parameter that scripts may read but not set."""
+
+    @property
+    def settable(self) -> bool:
+        """Return False; read-only parameters never have a setter."""
+        return False
+
+    def __set__(self, instance: System, value: Never) -> None:
+        """Reject assignment of a read-only parameter."""
+        raise AttributeError(f"Parameter '{self.attr_name or self.name}' is read-only.")
+
+
+def _render_annotation(annotation: Any) -> str | None:
+    """Render a supported annotation for stub generation, else None."""
+    if annotation is type(None):
+        return "None"
+    origin = get_origin(annotation)
+    if origin is None:
+        if isinstance(annotation, type) and annotation.__module__ == "builtins":
+            return annotation.__name__
+        return None
+    args = get_args(annotation)
+    if origin is Union or origin is types.UnionType:
+        rendered = [_render_annotation(arg) for arg in args]
+        if any(item is None for item in rendered):
+            return None
+        return " | ".join(cast(str, item) for item in rendered)
+    name = getattr(origin, "__name__", None)
+    if name not in {"dict", "frozenset", "list", "set", "tuple"}:
+        return None
+    trailing = bool(args) and args[-1] is Ellipsis
+    rendered_args = [_render_annotation(arg) for arg in args if arg is not Ellipsis]
+    if not rendered_args or any(item is None for item in rendered_args):
+        return None
+    text = ", ".join(cast(str, item) for item in rendered_args)
+    if trailing:
+        text += ", ..."
+    return f"{name}[{text}]"
+
+
+def _infer_parameter_annotation(parameter: _ParameterBase) -> str:
+    """Infer the element type from the declared columns or default."""
+    if isinstance(parameter.name, (list, tuple)):
+        return "list[float]"
+    default = parameter.default
+    if isinstance(default, bool):
+        return "bool"
+    if isinstance(default, (int, float)):
+        return "float"
+    if isinstance(default, str):
+        return "str"
+    if isinstance(default, (list, tuple)):
+        return "list[float]"
+    return "Any"
+
+
+def _annotation_globals(cls: type) -> dict[str, Any] | None:
+    """Return globals for evaluating postponed class annotations."""
+    module = sys.modules.get(cls.__module__)
+    if module is not None:
+        return vars(module)
+    for base in cls.__mro__:
+        for value in vars(base).values():
+            if isinstance(value, types.FunctionType):
+                return value.__globals__
+    return None
+
+
+def _class_annotations(cls: type) -> dict[str, Any]:
+    """Return evaluated class annotations, or an empty mapping."""
+    annotations: dict[str, Any] = {}
+    globalns = _annotation_globals(cls)
+    try:
+        if globalns is None:
+            annotations = inspect.get_annotations(cls, eval_str=True)
+        else:
+            annotations = inspect.get_annotations(cls, eval_str=True, globals=globalns)
+    except Exception:
+        logger.debug("Could not evaluate annotations of %s", cls, exc_info=True)
+    return annotations
+
+
+def _parameter_element_type(annotation: Any) -> Any | None:
+    """Return the element type of a Parameter annotation, else None."""
+    origin = get_origin(annotation)
+    if not (isinstance(origin, type) and issubclass(origin, _ParameterBase)):
+        return None
+    args = get_args(annotation)
+    return args[0] if args else None
+
+
+def _declared_parameter_annotation(cls: type, parameter: _ParameterBase) -> str:
+    """Return the rendered element type declared for one parameter."""
+    annotation = None
+    if parameter.attr_name:
+        annotation = _parameter_element_type(_class_annotations(cls).get(parameter.attr_name))
+    if annotation is None:
+        annotation = _parameter_element_type(getattr(parameter, "__orig_class__", None))
+    rendered = _render_annotation(annotation)
+    return rendered if rendered is not None else _infer_parameter_annotation(parameter)
+
+
 class System:
     """
     Define a measurement setup/system.
@@ -416,6 +608,34 @@ class System:
     """Whether grab_information() skips the system's own custom
     attributes (set by wrapper systems such as MergedSystem)."""
 
+    _declared_parameters: ClassVar[tuple[Parameter | ReadOnlyParameter, ...]] = ()
+    """Parameters declared as class variables, in definition order."""
+
+    def __init_subclass__(cls, **kwargs: Any) -> None:
+        """Collect the parameters declared as class variables."""
+        super().__init_subclass__(**kwargs)
+        declared: dict[str, Parameter | ReadOnlyParameter] = {}
+        for base in reversed(cls.__mro__):
+            for name, value in vars(base).items():
+                if isinstance(value, (Parameter, ReadOnlyParameter)):
+                    if value.attr_name is not None:
+                        declared[value.attr_name] = value
+                elif name in declared:
+                    del declared[name]
+        own_names = {
+            name
+            for name, value in vars(cls).items()
+            if isinstance(value, (Parameter, ReadOnlyParameter))
+        }
+        for parameter in declared.values():
+            if parameter.attr_name in own_names:
+                parameter.annotation = _declared_parameter_annotation(cls, parameter)
+        cls._declared_parameters = tuple(declared.values())
+
+    def _initial_parameters(self) -> list[Parameter | ReadOnlyParameter]:
+        """Return the parameters declared on the class hierarchy."""
+        return list(type(self)._declared_parameters)
+
     def __init__(self, name=None):
         """
         Initialize the System.
@@ -436,7 +656,7 @@ class System:
         self.merged_system: System | None = None
         self._reporter: Callable[[MeasurementData], None] | None = None
         # initialize lists for later use
-        self.parameters: list[Parameter] = []
+        self.parameters: list[Parameter | ReadOnlyParameter] = self._initial_parameters()
 
         # initialize devices dict
         self.devs = {}
@@ -1740,13 +1960,17 @@ class System:
         return methods, variables
 
     def _parameter_method_names(self) -> builtins.set[str]:
-        """Return string-based parameter handlers excluded from system metadata."""
-        return {
+        """Return names excluded from methods/variables discovery."""
+        names = {
+            parameter.attr_name for parameter in self.parameters if parameter.attr_name is not None
+        }
+        names.update(
             handler
             for parameter in self.parameters
             for handler in (parameter.setter, parameter.getter)
             if isinstance(handler, str)
-        }
+        )
+        return names
 
     def _member_information(
         self, key: str, prefix: str

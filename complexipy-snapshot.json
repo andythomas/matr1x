@@ -154,8 +154,8 @@
         "complexity": 26
       },
       {
-        "name": "Parameter::__init__",
-        "complexity": 48
+        "name": "_ParameterBase::__init__",
+        "complexity": 50
       }
     ]
   },
