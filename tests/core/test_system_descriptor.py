@@ -20,8 +20,10 @@ from __future__ import annotations
 import pytest
 
 from matr1x.core import script_api
+from matr1x.core.error_handling import Success
 from matr1x.core.execthread import Status
 from matr1x.core.system import MergedSystem, Parameter, ReadOnlyParameter, System
+from matr1x.core.system.info import get_system_info
 from matr1x.core.util import generate_script
 
 
@@ -224,7 +226,20 @@ def test_metadata_collection_does_not_read_devices():
     methods, variables = system.methods_and_variables
     assert methods == []
     assert variables == []
-    system.grab_information()
+    info = system.grab_information()
+    assert info["parameters"]["param_0"]["attr_name"] == "guarded"
+
+
+def test_descriptor_information_comes_from_subprocess():
+    """Subprocess metadata exposes parameter identifiers and annotations."""
+    result = get_system_info(["matr1x.systems.system_dummy_feature"])
+
+    assert isinstance(result, Success)
+    info = result.value
+    assert info.parameters["param_0"].attr_name == "dev1_p3"
+    assert info.parameters["param_0"].annotation == "list[float]"
+    assert info.parameters["param_1"].attr_name == "dev1_p2"
+    assert "dev1_p2: Parameter[float]" in info.stub
 
 
 def test_merged_system_routes_descriptor_to_owner():
@@ -236,6 +251,10 @@ def test_merged_system_routes_descriptor_to_owner():
     merged.DemoSystem.voltage = 3.0
     assert binary.voltage_value == 3.0
     assert merged.read_value("voltage") == 3.0
+
+    info = merged.grab_information()
+    assert info["parameters"]["param_1"]["accessor"] == "DemoSystem"
+    assert info["parameters"]["param_1"]["attr_name"] == "voltage"
 
 
 def test_descriptor_updates_script_setvalues(monkeypatch):

@@ -2104,6 +2104,10 @@ class System:
                 "description": f"Device of class {class_name}{args}{kwargs}",
             }
 
+    def _parameter_accessor(self, index: int) -> str | None:
+        """Return the stub class that owns one parameter."""
+        return self.accessor_name
+
     def _add_parameters_to_information(self, info: dict[str, Any]) -> None:
         """Serialize parameters into system information."""
         for index, parameter in enumerate(self.parameters):
@@ -2117,7 +2121,10 @@ class System:
                 "name": name,
                 "unit": unit,
                 "index": index,
-                "settable": parameter.setter is not None,
+                "settable": parameter.settable,
+                "accessor": self._parameter_accessor(index),
+                "attr_name": parameter.attr_name,
+                "annotation": parameter.annotation,
             }
 
     def _add_config_to_information(self, info: dict[str, Any]) -> None:

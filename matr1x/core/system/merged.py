@@ -85,6 +85,7 @@ class MergedSystem(System):
             for subsys in self.subsys
         )
         self._parameter_owners: list[tuple[System, int] | None] = []
+        self._parameter_accessors: list[str | None] = []
         parameter_entries = self._merge_subsystems()
         self._add_merged_parameters(parameter_entries)
 
@@ -95,6 +96,7 @@ class MergedSystem(System):
         if "timeUTC" not in self.columns:
             self.add_param("timeUTC", "s", default=None, setter=time.sleep, getter=time.time)
             self._parameter_owners.append(None)
+            self._parameter_accessors.append(None)
 
     def _initial_parameters(self) -> list[Parameter | ReadOnlyParameter]:
         """Return no declared parameters; merged parameters come from subsystems."""
@@ -203,6 +205,11 @@ class MergedSystem(System):
                 continue
             self.parameters.append(parameter)
             self._parameter_owners.append((subsystem, local_index))
+            self._parameter_accessors.append(subsystem.accessor_name)
+
+    def _parameter_accessor(self, index: int) -> str | None:
+        """Return the accessor name of the subsystem owning a parameter."""
+        return self._parameter_accessors[index]
 
     @staticmethod
     def _parameter_names(parameter: Parameter | ReadOnlyParameter) -> list[str]:

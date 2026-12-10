@@ -15,6 +15,7 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 """Pydantic models describing system properties."""
 
+import keyword
 from collections.abc import Callable
 from functools import cached_property
 from pathlib import Path
@@ -98,6 +99,9 @@ class SystemParameter(BaseModel):
     unit: str
     index: int
     settable: bool
+    attr_name: str | None = None
+    annotation: str = "Any"
+    accessor: str | None = None
 
 
 class SystemVariable(BaseModel):
@@ -150,7 +154,15 @@ class SystemInfo(BaseModel):
             unit_parts = [u.strip() for u in parameter.unit.split(",")]
             for name, unit in zip(name_parts, unit_parts):
                 result.append(
-                    SystemParameter(name=name, unit=unit, index=parameter.index, settable=settable)
+                    SystemParameter(
+                        name=name,
+                        unit=unit,
+                        index=parameter.index,
+                        settable=settable,
+                        attr_name=parameter.attr_name,
+                        annotation=parameter.annotation,
+                        accessor=parameter.accessor,
+                    )
                 )
         return result
 
@@ -174,20 +186,31 @@ class SystemInfo(BaseModel):
         text = "from typing import TYPE_CHECKING\n"
         text += "from typing import Any as _Any\n"
         text += "if TYPE_CHECKING:\n"
-        for cls in self.classes:
-            text += f"    class {cls}:\n"
-            text += "        def __init__(self):\n"
-            text += self._add_variables(cls)
-            text += "            pass\n"
-            text += self._add_methods(cls)
+        text += "    from matr1x.core.system import Parameter, ReadOnlyParameter\n"
+        text += "    from matr1x.core.system import System as _System\n"
+        for accessor in self._stub_accessors():
+            text += f"    class {accessor}(_System):\n"
+            text += self._add_variables(accessor)
+            text += self._add_parameters(accessor)
+            text += self._add_methods(accessor)
             text += "        pass\n"
-        text += "    class MergedSystem:\n"
-        text += "        def __init__(self):\n"
-        for cls in self.classes:
-            text += f"            self.{cls} = {cls}()\n"
-        text += "            pass\n"
-        text += "    system = MergedSystem()\n"
+        text += "    class _MergedSystem(_System):\n"
+        for accessor in self._stub_accessors():
+            text += "        @property\n"
+            text += f"        def {accessor}(self) -> {accessor}: ...\n"
+        text += "    system = _MergedSystem()\n"
         return text
+
+    def _stub_accessors(self) -> list[str]:
+        """Return valid accessor names declared by the selections."""
+        accessors = [selection.accessor_name for selection in self.selections]
+        if not accessors:
+            accessors = list(self.classes)
+        return [
+            accessor
+            for accessor in accessors
+            if accessor.isidentifier() and not keyword.iskeyword(accessor)
+        ]
 
     @cached_property
     def stub_length(self) -> int:
@@ -200,9 +223,23 @@ class SystemInfo(BaseModel):
         for var in self.variables.values():
             if var.prefix == name:
                 if var.signature and var.signature != "(NoneType)":
-                    stub += f"            self.{var.name}: {var.signature}\n"
+                    stub += f"        {var.name}: {var.signature}\n"
                 else:
-                    stub += f"            self.{var.name}: _Any\n"
+                    stub += f"        {var.name}: _Any\n"
+        return stub
+
+    def _add_parameters(self, name: str) -> str:
+        """Generate the parameter declarations for one class."""
+        stub = ""
+        for parameter in self.parameters.values():
+            identifier = parameter.attr_name
+            if parameter.accessor != name or identifier is None:
+                continue
+            if not identifier.isidentifier() or keyword.iskeyword(identifier):
+                continue
+            annotation = "_Any" if parameter.annotation == "Any" else parameter.annotation
+            wrapper = "Parameter" if parameter.settable else "ReadOnlyParameter"
+            stub += f"        {identifier}: {wrapper}[{annotation}]\n"
         return stub
 
     def _add_methods(self, name: str) -> str:
