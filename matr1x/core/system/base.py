@@ -1156,7 +1156,13 @@ class System:
         trigger_args: tuple[Any] | list[Any] | None = None,
         trigger_kwargs: dict[str, Any] | None = None,
     ):
-        """Add a `Parameter` to the list of parameters."""
+        """Append a legacy parameter to the system.
+
+        Prefer declaring parameters as class variables, e.g.
+        `dev_p2: Parameter[float] = Parameter(...)`, which also enables
+        dot access in matrix-script. This method remains for parameters
+        without a class variable and for compatibility.
+        """
         self.parameters.append(
             Parameter(
                 name,

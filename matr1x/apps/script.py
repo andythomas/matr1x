@@ -157,6 +157,11 @@ init_datafile(filename, comment, append, print_header, ntot (deprecated),
               reset_meta_data, reset_date)
 measure_system(print_setpoint, print_data, print_telemetry)
 
+Class-variable parameters are read and set through the merged system, e.g.
+system.<SystemClass>.<parameter>. Reading a parameter accesses the device;
+set_value/read_value/trigger_value remain available for parameters declared
+with the legacy add_param form.
+
 In addition, the following variables are available. Please use help to get a list of """
     """available parameters and devices. Note that user variable names must not start with """
     """an underscore!
@@ -1009,12 +1014,14 @@ class MainWindow(LogWindowMixin, MMainWindow):
         if system_info.parameters:
             rows = "".join(
                 f"<tr><td>{p.index}</td>"
-                f"<td>{f'<b>{p.name}</b>' if p.settable else p.name}</td></tr>"
+                f"<td>{f'<b>{p.name}</b>' if p.settable else p.name}</td>"
+                f"<td>{f'{p.accessor}.{p.attr_name}' if p.accessor and p.attr_name else ''}</td>"
+                "</tr>"
                 for p in system_info.parameters.values()
             )
             text += (
                 f"<h3>Parameters</h3>Settable items in <b>boldface</b>"
-                f"{table_open}{th('Index')}{th('Name')}</tr>{rows}</table>"
+                f"{table_open}{th('Index')}{th('Name')}{th('Dot access')}</tr>{rows}</table>"
             )
         if system_info.devices:
             rows = "".join(
