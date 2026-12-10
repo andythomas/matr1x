@@ -98,6 +98,9 @@ class FetchResult(IntEnum):
 # A sentinel value for when there is no data
 NO_DATA = None
 
+MIN_PLOT_FONT_SIZE = 6.0
+MAX_PLOT_FONT_SIZE = 32.0
+
 # Error messages for the dimension errors returned by the reload_data functions
 PLOT_ERROR_MESSAGES = {
     -1: "data axis cannot be reshaped, lengths not multiples",
@@ -542,11 +545,32 @@ class SweepPreview(FileDropMixin, LogWindowMixin, MMainWindow):
         """Save application configuration until next startup."""
         self.save_layout_state(self.settings)
         self.save_log_window_state(self.settings)
+        self.settings.beginGroup("plot")
+        if self._plot_font.pointSizeF() == self._default_plot_font.pointSizeF():
+            self.settings.remove("font_size")
+        else:
+            self.settings.setValue("font_size", self._plot_font.pointSizeF())
+        self.settings.setValue("show_grid", self.ui.actions.show_grid.isChecked())
+        self.settings.endGroup()
 
     def restore_window_state(self) -> None:
         """Restore application configuration from the previous use."""
         self.restore_layout_state(self.settings)
         self.restore_log_window_state(self.settings)
+        self.settings.beginGroup("plot")
+        font_size = (
+            self.settings.safer_value("font_size", -1.0, type=float)
+            if self.settings.contains("font_size")
+            else -1.0
+        )
+        show_grid = self.settings.safer_value("show_grid", False, type=bool)
+        self.settings.endGroup()
+        if font_size > 0:
+            self._set_plot_font_size(font_size)
+        elif self._plot_font != self._default_plot_font:
+            self._plot_font = QFont(self._default_plot_font)
+            self._apply_plot_font()
+        self.ui.actions.show_grid.setChecked(show_grid)
 
     def create_new_preview(self) -> None:
         """Create a new preview window."""
@@ -592,10 +616,18 @@ class SweepPreview(FileDropMixin, LogWindowMixin, MMainWindow):
     def _resize_plot_font(self, step: int) -> None:
         """Step the plot font size or restore the default size."""
         if step:
-            size = max(6, min(32, self._plot_font.pointSizeF() + step))
-            self._plot_font.setPointSizeF(size)
+            self._set_plot_font_size(self._plot_font.pointSizeF() + step)
         else:
             self._plot_font = QFont(self._default_plot_font)
+            self._apply_plot_font()
+
+    def _set_plot_font_size(self, size: float) -> None:
+        """Clamp and apply the plot font size in points."""
+        self._plot_font.setPointSizeF(max(MIN_PLOT_FONT_SIZE, min(MAX_PLOT_FONT_SIZE, size)))
+        self._apply_plot_font()
+
+    def _apply_plot_font(self) -> None:
+        """Apply the current plot font to the stacked plots and image view."""
         self.spw.set_plot_font(self._plot_font)
         if self.iv is not None:
             self._style_image_view_font(self.iv)
