@@ -30,7 +30,7 @@ import polars as pl
 import pyqtgraph
 import pyqtgraph.exporters
 from PySide6.QtCore import QEvent, QKeyCombination, QObject, Qt, QThread, Signal
-from PySide6.QtGui import QAction, QCloseEvent, QColor, QKeySequence
+from PySide6.QtGui import QAction, QCloseEvent, QColor, QFont, QKeySequence
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -64,7 +64,7 @@ from matr1x.gui.helpers import (
 from matr1x.gui.logging import LoggingWindow
 from matr1x.gui.meta_viewer import MetaViewerWidget
 from matr1x.gui.mixins import FileDropMixin, LogWindowMixin
-from matr1x.gui.plot import SimplePlotWidget
+from matr1x.gui.plot import SimplePlotWidget, set_axis_font, set_plot_font
 from matr1x.gui.shared import (
     MMainWindow,
     MToolBar,
@@ -178,6 +178,10 @@ class ActionGroup:
     quit: QAction
     matrix_settings: QAction
     meta: QAction
+    increase_plot_font: QAction
+    decrease_plot_font: QAction
+    reset_plot_font: QAction
+    show_grid: QAction
     show_log: QAction
     post_install: QAction
     remove_desktop_integration: QAction
@@ -285,6 +289,14 @@ class UIBuilder:
         meta.setShortcut(QKeySequence("Ctrl+2"))
         meta.setEnabled(False)
         meta.setCheckable(True)
+        increase_plot_font = QAction("Increase Plot Font Size")
+        increase_plot_font.setShortcuts(QKeySequence.StandardKey.ZoomIn)
+        decrease_plot_font = QAction("Decrease Plot Font Size")
+        decrease_plot_font.setShortcuts(QKeySequence.StandardKey.ZoomOut)
+        reset_plot_font = QAction("Reset Plot Font Size")
+        reset_plot_font.setShortcut(QKeySequence("Ctrl+0"))
+        show_grid = QAction("Show Plot Grid")
+        show_grid.setCheckable(True)
         return ActionGroup(
             new=new,
             load=load,
@@ -297,6 +309,10 @@ class UIBuilder:
             quit=create_matr1x_quit_action(),
             matrix_settings=create_matrix_settings_action(),
             meta=meta,
+            increase_plot_font=increase_plot_font,
+            decrease_plot_font=decrease_plot_font,
+            reset_plot_font=reset_plot_font,
+            show_grid=show_grid,
             show_log=LogWindowMixin.create_show_log_action(),
             post_install=LogWindowMixin.create_post_install_action(),
             remove_desktop_integration=LogWindowMixin.create_remove_desktop_integration_action(),
@@ -344,6 +360,11 @@ class UIBuilder:
         view_menu.addAction(self.toolbar.action)
         view_menu.addAction(self.actions.meta)
         view_menu.addSeparator()
+        view_menu.addAction(self.actions.increase_plot_font)
+        view_menu.addAction(self.actions.decrease_plot_font)
+        view_menu.addAction(self.actions.reset_plot_font)
+        view_menu.addAction(self.actions.show_grid)
+        view_menu.addSeparator()
         view_menu.addAction(self.actions.matrix_settings)
         help_menu = menu.addMenu("&Help")
         LogWindowMixin.add_common_help_actions(help_menu, self.actions)
@@ -388,6 +409,8 @@ class SweepPreview(FileDropMixin, LogWindowMixin, MMainWindow):
         # UI components that are not part of the UIBuilder
         self.spw: SimplePlotWidget  # Plot widget, needs window callbacks at creation
         self.iv: pyqtgraph.ImageView | None = None  # Image view widget
+        self._default_plot_font = QFont()
+        self._plot_font = QFont(self._default_plot_font)
         self.column_items: list[str] = []  # Column descriptions for current file
 
         # Data properties
@@ -547,6 +570,10 @@ class SweepPreview(FileDropMixin, LogWindowMixin, MMainWindow):
         self.ui.actions.quit.triggered.connect(self.close)
         self.ui.actions.matrix_settings.triggered.connect(open_matrix_toml)
         self.ui.actions.meta.toggled.connect(self.meta_viewer.setVisible)
+        self.ui.actions.increase_plot_font.triggered.connect(lambda: self._resize_plot_font(1))
+        self.ui.actions.decrease_plot_font.triggered.connect(lambda: self._resize_plot_font(-1))
+        self.ui.actions.reset_plot_font.triggered.connect(lambda: self._resize_plot_font(0))
+        self.ui.actions.show_grid.toggled.connect(self._set_plot_grid)
         self.ui.actions.post_install.triggered.connect(post_installation)
         self.ui.actions.remove_desktop_integration.triggered.connect(remove_desktop_integration)
         self.ui.actions.show_log.triggered.connect(self.toggle_log_window)
@@ -561,6 +588,38 @@ class SweepPreview(FileDropMixin, LogWindowMixin, MMainWindow):
         self.ui.widgets.transpose.toggled.connect(self.transpose_toggled)
         self.ui.widgets.file_selector.currentIndexChanged.connect(self.file_index_changed)
         self.ui.widgets.file_selector.installEventFilter(self)
+
+    def _resize_plot_font(self, step: int) -> None:
+        """Step the plot font size or restore the default size."""
+        if step:
+            size = max(6, min(32, self._plot_font.pointSizeF() + step))
+            self._plot_font.setPointSizeF(size)
+        else:
+            self._plot_font = QFont(self._default_plot_font)
+        self.spw.set_plot_font(self._plot_font)
+        if self.iv is not None:
+            self._style_image_view_font(self.iv)
+
+    def _style_image_view_font(self, view: pyqtgraph.ImageView) -> None:
+        """Apply the plot font to the image axes and its auxiliary plots."""
+        set_plot_font(view.getView(), self._plot_font)
+        set_plot_font(view.getRoiPlot().getPlotItem(), self._plot_font)
+        set_axis_font(view.getHistogramWidget().axis, self._plot_font)
+
+    def _set_plot_grid(self, visible: bool) -> None:
+        """Toggle the grid on the stacked plots and the image view."""
+        self.spw.set_grid_visible(visible)
+        if self.iv is not None:
+            self._set_image_grid(self.iv, visible)
+
+    @staticmethod
+    def _set_image_grid(view: pyqtgraph.ImageView, visible: bool) -> None:
+        """Show the image grid with its axes and toggle the ROI grid."""
+        plot = view.getView()
+        plot.showAxis("bottom", visible)
+        plot.showAxis("left", visible)
+        plot.showGrid(x=visible, y=visible)
+        view.getRoiPlot().showGrid(x=visible, y=visible)
 
     def setup_meta_viewer(self) -> None:
         """Configure the metadata view dock widget."""
@@ -793,7 +852,9 @@ class SweepPreview(FileDropMixin, LogWindowMixin, MMainWindow):
             self.spw.setVisible(False)
             if self.iv is None:
                 # set up image view on first initialization
-                self.iv = pyqtgraph.ImageView()
+                self.iv = pyqtgraph.ImageView(view=pyqtgraph.PlotItem())
+                self._style_image_view_font(self.iv)
+                self._set_image_grid(self.iv, self.ui.actions.show_grid.isChecked())
                 self.ui.grid.addWidget(self.iv, 4, 0, 1, -1)
             else:
                 self.iv.setVisible(True)
