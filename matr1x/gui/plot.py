@@ -36,12 +36,14 @@ from PySide6.QtCore import (
     Qt,
 )
 from PySide6.QtGui import (
+    QFont,
     QMouseEvent,
 )
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
     QFrame,
+    QGraphicsGridLayout,
     QGridLayout,
     QGroupBox,
     QHBoxLayout,
@@ -60,6 +62,27 @@ from matr1x.core.util import _format_local_timestamp
 from .widgets import QRangeWidget
 
 logger = logging.getLogger(__name__)
+
+
+def set_axis_font(axis: pyqtgraph.AxisItem, font: QFont) -> None:
+    """Set the font for an axis label and its tick values."""
+    if axis.label is not None:
+        axis.label.setFont(font)
+    axis.setTickFont(font)
+
+
+def set_plot_font(plot: pyqtgraph.PlotItem, font: QFont) -> None:
+    """Set the font for the plot title, axis labels, and tick values."""
+    title = plot.titleLabel
+    title.item.setFont(font)
+    title.setText(title.text)
+    if title.isVisibleTo(plot):
+        height = title.item.boundingRect().height()
+        title.setMaximumHeight(height)
+        cast(QGraphicsGridLayout, plot.layout).setRowFixedHeight(0, height)
+
+    for name in ("left", "bottom", "right", "top"):
+        set_axis_font(plot.getAxis(name), font)
 
 
 class SimplePlotWidget(QGroupBox):
@@ -672,7 +695,7 @@ class SimplePlotWidget(QGroupBox):
                 if not isinstance(self.plt, pyqtgraph.ImageView):
                     raise InternalInvariantError("Plotting 3D data requires an ImageView widget!")
                 self.plt.setCurrentIndex(val)
-                self.pw.setTitle(
+                self.pw.titleLabel.setText(
                     f"p{self.index} at {self.labels[1]} = {self.x[val]} {self.units[1]}"
                 )
             else:
@@ -860,6 +883,8 @@ class SimplePlotWidget(QGroupBox):
                     # Handle shape mismatch errors
                     self._raise_error(f"Plot error: {e!s}")
 
+            self.pw.updateGrid()
+
             # After plotting, if autorange is enabled on any axis, recompute now.
             auto_range = self.vb.state["autoRange"]
             if auto_range is None or isinstance(auto_range, (int, float)):
@@ -876,6 +901,8 @@ class SimplePlotWidget(QGroupBox):
         self.cb_index = cb_index
         self.plot2d = False
         self._is_refreshing = False
+        self._plot_font: QFont | None = None
+        self._grid_visible = False
 
         grid = QGridLayout()
 
@@ -939,6 +966,7 @@ class SimplePlotWidget(QGroupBox):
         initial_plot = self.PlotObject(
             self.gl, self.cb_error, self.l_slider, False, 0, [-1, -1, -1]
         )
+        self._apply_plot_appearance(initial_plot)
         self.plots = [initial_plot]
 
         # Connect X-axis linking signal for automatic linking
@@ -973,6 +1001,33 @@ class SimplePlotWidget(QGroupBox):
 
         self.setLayout(grid)
 
+    def set_plot_font(self, font: QFont) -> None:
+        """Set the font for current and future subplots."""
+        self._plot_font = font
+        for plot in self.plots:
+            self._apply_plot_font(plot, font)
+
+    def set_grid_visible(self, visible: bool) -> None:
+        """Toggle grid lines for current and future subplots."""
+        self._grid_visible = visible
+        for plot in self.plots:
+            plot.pw.showGrid(x=visible, y=visible)
+
+    def _apply_plot_appearance(self, plot: PlotObject) -> None:
+        """Apply the current appearance to a new subplot."""
+        plot.pw.showGrid(x=self._grid_visible, y=self._grid_visible)
+        if self._plot_font is not None:
+            self._apply_plot_font(plot, self._plot_font)
+
+    @staticmethod
+    def _apply_plot_font(plot: PlotObject, font: QFont) -> None:
+        """Style the active axes and the axes available for data changes."""
+        set_plot_font(plot.pw, font)
+        for axes in (plot.ordinary_axis, plot.categorical_axis, plot.date_axis):
+            for name, axis in axes.items():
+                if axis is not plot.pw.getAxis(name):
+                    set_axis_font(axis, font)
+
     def _add_plot(self):
         """
         Add a plot (via PlotObject) to the current display.
@@ -989,6 +1044,7 @@ class SimplePlotWidget(QGroupBox):
             [-1, -1, -1],
             pen=self.w_line.isChecked(),
         )
+        self._apply_plot_appearance(new_plot)
         self.plots.append(new_plot)
 
         # Connect X-axis linking signal for automatic linking
@@ -1252,6 +1308,7 @@ class SimplePlotWidget(QGroupBox):
             [-1, -1, -1],
             pen=self.w_line.isChecked(),
         )
+        self._apply_plot_appearance(new_plot)
         self.plots.insert(index, new_plot)
 
         # Connect X-axis linking signal for automatic linking
@@ -1344,6 +1401,7 @@ class SimplePlotWidget(QGroupBox):
         initial_plot = self.PlotObject(
             self.gl, self.cb_error, self.l_slider, False, 0, [-1, -1, -1]
         )
+        self._apply_plot_appearance(initial_plot)
         self.plots = [initial_plot]
 
         # Connect X-axis linking signal for automatic linking
