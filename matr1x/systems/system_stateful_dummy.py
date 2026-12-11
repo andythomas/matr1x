@@ -12,7 +12,7 @@ from types import MappingProxyType
 from pydantic import Field
 
 from matr1x.core.models import LocalTCPIPSocketVisaResource, SystemConfigModel
-from matr1x.core.system import StatefulSystem
+from matr1x.core.system import Parameter, StatefulSystem
 from matr1x.devices.dummy import dummy
 
 
@@ -52,9 +52,36 @@ class StatefulDummy(StatefulSystem):
             args=(getattr(self.config, "address", ""),),
             kwargs={"p2": self.config.initial_p2},
         )
-        self.add_param(
-            f"{state} p2",
-            "cnt",
-            setter=[state, "p2"],
-            getter=[state, "p2"],
-        )
+
+
+class StatefulDummyPrimary(StatefulDummy, state="primary"):
+    """Parameters available in the primary state."""
+
+    p2: Parameter[float] = Parameter(
+        name="primary p2",
+        unit="cnt",
+        setter=["primary", "p2"],
+        getter=["primary", "p2"],
+    )
+
+
+class StatefulDummyPrimaryFast(StatefulDummy, state="primary_fast"):
+    """Parameters available in the primary_fast state."""
+
+    p2: Parameter[float] = Parameter(
+        name="primary_fast p2",
+        unit="cnt",
+        setter=["primary_fast", "p2"],
+        getter=["primary_fast", "p2"],
+    )
+
+
+class StatefulDummySecondary(StatefulDummy, state="secondary"):
+    """Parameters available in the secondary state."""
+
+    p2: Parameter[float] = Parameter(
+        name="secondary p2",
+        unit="cnt",
+        setter=["secondary", "p2"],
+        getter=["secondary", "p2"],
+    )

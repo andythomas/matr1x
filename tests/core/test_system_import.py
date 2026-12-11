@@ -197,6 +197,84 @@ def test_stateful_system_selects_state_and_config_section(monkeypatch):
     assert system.config.value == 7
 
 
+def test_stateful_system_uses_per_state_classes(tmp_path):
+    """A stateful family selects the class that declares its parameters."""
+    system_file = tmp_path / "system_state_classes.py"
+    system_file.write_text(
+        """\
+from matr1x.core.system import Parameter, StatefulSystem
+
+class Family(StatefulSystem):
+    states = ("primary", "secondary")
+
+class FamilyPrimary(Family, state="primary"):
+    value: Parameter[float] = Parameter(name="primary value", unit="V")
+
+class FamilySecondary(Family, state="secondary"):
+    value: Parameter[float] = Parameter(name="secondary value", unit="V")
+"""
+    )
+
+    capability = System.inspect_file(system_file)
+    assert isinstance(capability, Success)
+    assert capability.value.class_name == "Family"
+    assert capability.value.states == ("primary", "secondary")
+
+    primary = System.from_file(SystemReference(source=str(system_file), state="primary"))
+    secondary = System.from_file(SystemReference(source=str(system_file), state="secondary"))
+
+    assert isinstance(primary, Success)
+    assert isinstance(secondary, Success)
+    assert type(primary.value).__name__ == "FamilyPrimary"
+    assert type(secondary.value).__name__ == "FamilySecondary"
+    assert primary.value.columns == ["primary value"]
+    assert secondary.value.columns == ["secondary value"]
+    assert primary.value.parameters[0].attr_name == "value"
+    assert secondary.value.parameters[0].attr_name == "value"
+
+
+def test_stateful_system_requires_every_state_class(tmp_path):
+    """A family must implement every declared state when it uses classes."""
+    system_file = tmp_path / "system_state_incomplete.py"
+    system_file.write_text(
+        """\
+from matr1x.core.system import StatefulSystem
+
+class Family(StatefulSystem):
+    states = ("primary", "secondary")
+
+class FamilyPrimary(Family, state="primary"):
+    pass
+"""
+    )
+
+    capability = System.inspect_file(system_file)
+
+    assert isinstance(capability, Error)
+    assert "no implementation for states: secondary" in capability.error
+
+
+def test_stateful_system_rejects_unknown_state_class(tmp_path):
+    """State implementation names must be declared by the family."""
+    system_file = tmp_path / "system_state_unknown.py"
+    system_file.write_text(
+        """\
+from matr1x.core.system import StatefulSystem
+
+class Family(StatefulSystem):
+    states = ("primary",)
+
+class Unknown(Family, state="unknown"):
+    pass
+"""
+    )
+
+    result = System.from_file(SystemReference(source=str(system_file), state="primary"))
+
+    assert isinstance(result, Error)
+    assert "unknown state" in result.error
+
+
 def test_state_exclusion_groups_control_coexistence():
     """States share one group by default and explicit groups may coexist."""
 

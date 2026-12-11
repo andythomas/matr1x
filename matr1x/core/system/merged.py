@@ -136,7 +136,7 @@ class MergedSystem(System):
         _, groups = subsystem.state_declaration()
         source = subsystem.source or subsystem.__class__.__module__
         group = groups[subsystem.state]
-        group_key = (subsystem.__class__.__name__, group)
+        group_key = (subsystem.__class__.family_class().__name__, group)
         if group_key in selected_groups:
             other_state = selected_groups[group_key]
             raise ValueError(
@@ -464,7 +464,11 @@ class MergedSystem(System):
             stateful=subsystem.stateful,
             states=states,
             state_exclusion_groups=groups,
-            class_name=subsystem.__class__.__name__,
+            class_name=(
+                subsystem.__class__.family_class().__name__
+                if isinstance(subsystem, StatefulSystem)
+                else subsystem.__class__.__name__
+            ),
             accessor_name=subsystem.accessor_name,
             config_section=subsystem.config_section,
         )

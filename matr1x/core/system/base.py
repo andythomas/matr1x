@@ -814,7 +814,8 @@ class System:
     def accessor_name(self) -> str:
         """Return the attribute name used to expose this subsystem after merging."""
         if self.stateful and self.state is not None:
-            return f"{self.__class__.__name__}_{self.state}"
+            family = type(self).family_class() if isinstance(self, StatefulSystem) else type(self)
+            return f"{family.__name__}_{self.state}"
         if self.name is not None and self.name.isidentifier() and not keyword.iskeyword(self.name):
             return self.name
         return self.__class__.__name__
@@ -960,7 +961,7 @@ class System:
                 return Success((module_from_path(normfilename), normfilename))
             except PermissionError:
                 return Error("System file is not readable.")
-            except ImportError as error:
+            except (ImportError, TypeError, ValueError) as error:
                 return Error(f"{type(error).__name__}: {error}")
 
         if normfilename.suffix == ".py":
@@ -984,7 +985,7 @@ class System:
             except ModuleNotFoundError as error:
                 if error.name != name:
                     return Error(f"{type(error).__name__}: {error}")
-            except ImportError as error:
+            except (ImportError, TypeError, ValueError) as error:
                 return Error(f"{type(error).__name__}: {error}")
         return Error(f"Could neither import '{normfilestr}' nor 'matr1x.systems.{normfilestr}'")
 
@@ -1007,6 +1008,8 @@ class System:
         else:
             # Imported base classes do not qualify: the system file itself
             # must define the single concrete class that Matrix instantiates.
+            # State implementations are selected by their family class, so
+            # only the family is considered the module entry point.
             system_classes = {
                 value
                 for value in vars(module).values()
@@ -1014,6 +1017,10 @@ class System:
                 and value is not System
                 and issubclass(value, System)
                 and value.__module__ == module.__name__
+                and not (
+                    issubclass(value, StatefulSystem)
+                    and value.__dict__.get("_state_name") is not None
+                )
             }
             if not system_classes:
                 return Error(
@@ -1055,6 +1062,7 @@ class System:
         if stateful:
             try:
                 states, groups = system_class.state_declaration()
+                system_class.validate_state_classes()
             except (TypeError, ValueError) as error:
                 return Error(f"Stateful system '{reference.source}' is invalid: {error}")
         return Success(
@@ -1956,7 +1964,11 @@ class System:
         """Find additional system methods and variables."""
         methods: list[SystemMethod] = []
         variables: list[SystemVariable] = []
-        cls_name = self.__class__.__name__
+        cls_name = (
+            type(self).family_class().__name__
+            if isinstance(self, StatefulSystem)
+            else self.__class__.__name__
+        )
         parameter_methods = self._parameter_method_names()
         base_attrs = set(dir(System()))
         if self.stateful:
@@ -2368,6 +2380,82 @@ class StatefulSystem(System):
 
     stateful: ClassVar[bool] = True
     _DEFAULT_STATE_GROUP: ClassVar[str] = "__default__"
+    _state_name: ClassVar[str | None] = None
+    _state_parent: ClassVar[type[StatefulSystem] | None] = None
+    _state_classes: ClassVar[dict[str, type[StatefulSystem]]] = {}
+
+    def __init_subclass__(cls, *, state: str | None = None, **kwargs: Any) -> None:
+        """Register concrete state implementations with their family."""
+        super().__init_subclass__(**kwargs)
+        if state is None:
+            cls._state_name = None
+            cls._state_parent = None
+            cls._state_classes = {}
+            return
+        if not isinstance(state, str):
+            raise TypeError(f"State implementation must declare a string state, got {state!r}")
+        family = next(
+            (
+                base
+                for base in cls.__mro__[1:]
+                if issubclass(base, StatefulSystem)
+                and base is not StatefulSystem
+                and base.__dict__.get("_state_name") is None
+            ),
+            None,
+        )
+        if family is None:
+            raise TypeError(
+                f"State implementation '{cls.__name__}' must subclass a stateful family"
+            )
+        states, _ = family.state_declaration()
+        if state not in states:
+            raise ValueError(
+                f"State implementation '{cls.__name__}' declares unknown state {state!r}"
+            )
+        if state in family._state_classes:
+            raise ValueError(f"Duplicate state implementation for {state!r}")
+        cls._state_name = state
+        cls._state_parent = family
+        family._state_classes[state] = cls
+
+    @classmethod
+    def family_class(cls) -> type[StatefulSystem]:
+        """Return the family class that owns this state implementation."""
+        return cls._state_parent or cls
+
+    @classmethod
+    def validate_state_classes(cls) -> None:
+        """Ensure every declared state has an implementation class."""
+        if not cls._state_classes:
+            return
+        states, _ = cls.state_declaration()
+        missing = [name for name in states if name not in cls._state_classes]
+        if missing:
+            names = ", ".join(missing)
+            raise ValueError(
+                f"Stateful system '{cls.family_class().__name__}' has no implementation "
+                f"for states: {names}"
+            )
+
+    @classmethod
+    def resolve_state_class(cls, state: str) -> type[StatefulSystem]:
+        """Return the implementation class for one declared state."""
+        states, _ = cls.state_declaration()
+        if state not in states:
+            choices = ", ".join(states)
+            raise ValueError(
+                f"Stateful system '{cls.family_class().__name__}' does not define state "
+                f"{state!r}; expected one of: {choices}"
+            )
+        cls.validate_state_classes()
+        return cls._state_classes.get(state, cls)
+
+    def __new__(cls, state: str) -> Any:
+        """Select the implementation class for the requested state."""
+        if cls.__dict__.get("_state_name") is not None:
+            return super().__new__(cls)
+        return object.__new__(cls.resolve_state_class(state))
 
     @classmethod
     def state_declaration(cls) -> tuple[tuple[str, ...], dict[str, str]]:
@@ -2401,6 +2489,11 @@ class StatefulSystem(System):
             raise ValueError(
                 f"Stateful system '{self.__class__.__name__}' does not define state "
                 f"{state!r}; expected one of: {choices}"
+            )
+        state_name = type(self).__dict__.get("_state_name")
+        if state_name is not None and state_name != state:
+            raise ValueError(
+                f"State implementation '{type(self).__name__}' does not match state {state!r}"
             )
         super().__init__()
         self._state = state
