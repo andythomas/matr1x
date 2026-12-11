@@ -24,7 +24,7 @@ class Dummy(System):
     """Dummy system for testing and demonstration purposes."""
 
     dev_p2: Parameter[float] = Parameter(
-        name="dev p2",  # legacy column name differs from the identifier
+        name="dev p2",  # column name differs from the identifier
         unit="cnt",
         setter=["dev", "p2"],
         getter=["dev", "p2"],
@@ -45,6 +45,4 @@ class Dummy(System):
         # The device class is instantiated as dummy(*args) when self.set() is
         # called upon start of the measurement.
 
-        # Parameters can be declared as class variables above. The legacy
-        # add_param form remains available for parameters without a class
-        # variable, e.g. for multiple columns sharing one attribute name.
+        # The parameter above is available as `system.Dummy.dev_p2` in scripts.

@@ -23,7 +23,7 @@ systems can be merged together.
 # Custom import area
 # ============================
 
-from matr1x.core.system import System
+from matr1x.core.system import Parameter, ReadOnlyParameter, System
 from matr1x.devices.dummy import dummy
 
 # ============================
@@ -41,6 +41,26 @@ from matr1x.devices.dummy import dummy
 # define system class
 class MeasSystem(System):
     """Dummy measurement system for testing system merging."""
+
+    devmeas_p3: Parameter[list[float]] = Parameter(
+        name=["devmeas p3a", "devmeas p3b"],
+        unit=["cnta", "cntb"],
+        setter=["devmeas", "p3"],
+        getter=["devmeas", "p3"],
+    )
+    devmeas_p2: Parameter[float] = Parameter(
+        name="devmeas p2",
+        unit="cnt",
+        setter=["devmeas", "p2"],
+        getter=["devmeas", "p2"],
+        trigger=["devmeas", "trg"],
+        default=5,
+    )
+    devmeas_p1: ReadOnlyParameter[float] = ReadOnlyParameter(
+        name="devmeas p1",
+        unit="cnt",
+        getter=["devmeas", "p5"],
+    )
 
     def __init__(self):
         """Initialize the dummy measurement device and parameters."""
@@ -73,29 +93,4 @@ class MeasSystem(System):
             kwargs={"p5": 5, "p4": [5, 3, 2, 1]},
             config_params={"p4": "p4"},
         )
-        # ============================
-        # define columns for measurement
-        # ============================
-        # first parameter is column name, second is units,
-        # Further parameters are the set function and read function, respectively.
-        # Those can be specified as callable function or as list with the entries
-        # [device_name, method, optional (extra) arguments, optional keyword arguments]
-        # Optional keyword arguments can be given for the trigger-function, chunks
-        # (=length of readout array, used only for HDF5 systems), and the default value
-        # to be used when setting the device (if no value is specified in the sweep
-        # file)
-        self.add_param(
-            ["devmeas p3a", "devmeas p3b"],
-            ["cnta", "cntb"],
-            ["devmeas", "p3"],
-            ["devmeas", "p3"],
-        )
-        self.add_param(
-            "devmeas p2",
-            "cnt",
-            setter=["devmeas", "p2"],
-            getter=["devmeas", "p2"],
-            trigger=["devmeas", "trg"],
-            default=5,
-        )
-        self.add_param("devmeas p1", "cnt", None, ["devmeas", "p5"])
+        # The parameters are declared as class variables above.

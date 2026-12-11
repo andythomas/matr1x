@@ -30,7 +30,7 @@ https://davis.lbl.gov/Manuals/HDF5-1.8.7/Advanced/Chunking/index.html
 # ============================
 import numpy
 
-from matr1x.core.system import System
+from matr1x.core.system import Parameter, ReadOnlyParameter, System
 from matr1x.devices.dummy import dummy
 
 
@@ -45,6 +45,39 @@ class Hdf5(System):
     Extends the base System class to provide a dummy system
     with HDF5 capabilities for testing purposes.
     """
+
+    devhdfp4_flat: ReadOnlyParameter[numpy.ndarray] = ReadOnlyParameter(
+        unit="cnt",
+        getter=["devhdf", "p4"],
+        dtypes="f8",
+        chunks=4,
+    )
+    devhdfp4_1d: ReadOnlyParameter[numpy.ndarray] = ReadOnlyParameter(
+        unit="cnt",
+        getter=["devhdf", "p4"],
+        chunks=(4,),
+    )
+    devhdf_p3: Parameter[list[float]] = Parameter(
+        name=["devhdf p3a", "devhdf p3b"],
+        unit=["cnta", "cntb"],
+        setter=["devhdf", "p3"],
+        getter=["devhdf", "p3"],
+        chunks=[1, 1],
+        dtypes=["i8", "i8"],
+    )
+    devhdfp4_2d: ReadOnlyParameter[numpy.ndarray] = ReadOnlyParameter(
+        unit="cnt",
+        getter="get_p4",
+        getter_kwargs={"shape": (2, 2)},
+        chunks=(2, 2),
+    )
+    rand2d: ReadOnlyParameter[list[numpy.ndarray]] = ReadOnlyParameter(
+        name=["rand2d_1", "rand2d_2"],
+        unit=["cnt", "cnt"],
+        getter=numpy.random.random,
+        getter_args=[(2, 4, 4)],
+        chunks=[(4, 4), (4, 4)],
+    )
 
     def __init__(self):
         """
@@ -69,31 +102,7 @@ class Hdf5(System):
         # enforce HDF5 flag, will be set automatically if needed by any Parameter
         # self.hdf5 = True
 
-        # define columns for measurement
-        self.add_param("devhdfp4_flat", "cnt", getter=["devhdf", "p4"], dtype="f8", chunks=4)
-        self.add_param("devhdfp4_1d", "cnt", getter=["devhdf", "p4"], chunks=(4,))
-        self.add_param(
-            ["devhdf p3a", "devhdf p3b"],
-            ["cnta", "cntb"],
-            ["devhdf", "p3"],
-            ["devhdf", "p3"],
-            chunks=[1, 1],
-            dtype=["i8", "i8"],
-        )
-        self.add_param(
-            "devhdfp4_2d",
-            "cnt",
-            getter="get_p4",
-            getter_kwargs={"shape": (2, 2)},
-            chunks=(2, 2),
-        )
-        self.add_param(
-            ["rand2d_1", "rand2d_2"],
-            ["cnt", "cnt"],
-            getter=numpy.random.random,
-            getter_args=[(2, 4, 4)],
-            chunks=[(4, 4), (4, 4)],
-        )
+        # The parameters are declared as class variables above.
 
     def get_p4(self, shape=-1):
         """

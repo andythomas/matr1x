@@ -34,7 +34,7 @@ from matr1x.core.models import (
     SciFloat,
     SystemConfigModel,
 )
-from matr1x.core.system import Parameter, System
+from matr1x.core.system import Parameter, ReadOnlyParameter, System
 from matr1x.devices.dummy import dummy
 
 
@@ -88,7 +88,7 @@ class Feature(System):
     """Measurement system for dummy feature demonstration."""
 
     # Parameters declared as class variables are available as
-    # `system.Feature.dev1_p3` and `system.Feature.dev1_p2` in scripts.
+    # `system.Feature.<parameter>` in scripts.
     dev1_p3: Parameter[list[float]] = Parameter(
         name=["dev1 p3a", "dev1 p3b"],
         unit=["cnta", "cntb"],
@@ -102,6 +102,17 @@ class Feature(System):
         getter=["dev1", "p2"],
         trigger=["dev1", "trg"],
         default=5.0,
+    )
+    dev1_p1: ReadOnlyParameter[float] = ReadOnlyParameter(
+        name="dev1 p1",
+        unit="cnt",
+        getter=["dev1", "p1"],
+    )
+    dev2_p1: Parameter[float] = Parameter(
+        name="dev2 p1",
+        unit="cnt",
+        setter="set_dev2_p1",
+        getter="get_dev2_p1",
     )
 
     def __init__(self):
@@ -151,23 +162,7 @@ class Feature(System):
             args=(self.config.dev2_address,),
             config_params={"p2": "p2"},
         )
-        # ============================
-        # define columns for measurement
-        # ============================
-        # Parameters declared as class variables above are registered first.
-        # The legacy add_param form remains available and appends below; the
-        # first argument is the column name, the second the unit. Further
-        # parameters are the set and read functions (keyword setter/getter).
-        # Those can be specified as callable function or as list with the entries
-        # [device_name, method, optional (extra) arguments, optional keyword arguments]
-        # Alternatively a string can be passed, which resolves to a function of self,
-        # i.e., has to be defined in the system.
-        # Further keyword arguments include the trigger function, chunks
-        # (=length of readout array, used only for HDF5 systems), and a default value
-        # to be used when setting the device (used if no value is specified
-        # in the sweep file)
-        self.add_param("dev1 p1", "cnt", None, ["dev1", "p1"])
-        self.add_param("dev2 p1", "cnt", "set_dev2_p1", "get_dev2_p1")
+        # The parameters are declared as class variables above.
 
     def get_dev2_p1(self):
         """
