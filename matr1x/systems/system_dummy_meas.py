@@ -19,56 +19,41 @@ Defines a system for testing and demonstration purposes.
 Provides a sample implementation to showcase how various
 systems can be merged together.
 """
-# ============================
-# Custom import area
-# ============================
 
 from matr1x.core.system import Device, Parameter, ReadOnlyParameter, System
 from matr1x.devices.dummy import dummy
 
-# ============================
 
-
-# ============================
-# This area contains the required system definition and
-# the optional reimplementation of the set and reset function
-# ============================
-
-# ============================
-
-
-# ============================
-# define system class
-class MeasSystem(System):
-    """Dummy measurement system for testing system merging."""
+class Measurement(System):
+    """Dummy measurement system with a repeatable point."""
 
     # The device is instantiated when set() is called upon start of the
     # measurement; declaration alone never opens it.
-    devmeas: Device[dummy] = Device(
+    # The device key is unique across the bundled dummy systems so that
+    # several of them can be merged into one measurement.
+    instrument3: Device[dummy] = Device(
         dummy,
         args=("TCPIP::localhost::10005::SOCKET",),
         kwargs={"p5": 5, "p4": [5, 3, 2, 1]},
         config_params={"p4": "p4"},
     )
 
-    devmeas_p3: Parameter[list[float]] = Parameter(
-        name=["devmeas p3a", "devmeas p3b"],
-        unit=["cnta", "cntb"],
-        setter=["devmeas", "p3"],
-        getter=["devmeas", "p3"],
+    scope: Parameter[list[float]] = Parameter(
+        name=["scope a", "scope b"],
+        unit=["a.u.", "a.u."],
+        setter=["instrument3", "p3"],
+        getter=["instrument3", "p3"],
     )
-    devmeas_p2: Parameter[float] = Parameter(
-        name="devmeas p2",
-        unit="cnt",
-        setter=["devmeas", "p2"],
-        getter=["devmeas", "p2"],
-        trigger=["devmeas", "trg"],
+    setpoint3: Parameter[float] = Parameter(
+        unit="a.u.",
+        setter=["instrument3", "p2"],
+        getter=["instrument3", "p2"],
+        trigger=["instrument3", "trg"],
         default=5,
     )
-    devmeas_p1: ReadOnlyParameter[float] = ReadOnlyParameter(
-        name="devmeas p1",
-        unit="cnt",
-        getter=["devmeas", "p5"],
+    measured: ReadOnlyParameter[float] = ReadOnlyParameter(
+        unit="a.u.",
+        getter=["instrument3", "p5"],
     )
 
     def __init__(self):

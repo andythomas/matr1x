@@ -25,34 +25,36 @@ Each state has its own complete system class. Both classes use the same names:
 
 | Mode class | State | Device | Parameter |
 |---|---|---|---|
-| `StatefulDummyMode1` | `mode1` | `instrument` | `setpoint` |
-| `StatefulDummyMode2` | `mode2` | `instrument` | `setpoint` |
+| `StatefulDummyMode1` | `mode1` | `instrument2` | `setpoint2` |
+| `StatefulDummyMode2` | `mode2` | `instrument2` | `setpoint2` |
 
-Both classes declare the device key `instrument` and the parameter `setpoint`.
-The shared key is safe because the exclusion group allows only one mode in a
-measurement. Matrix rejects a measurement that combines both modes with a
-`ValueError`.
+Both classes declare the device key `instrument2` and the parameter `setpoint2`.
+The shared names are safe because the exclusion group allows only one mode in a
+measurement. Matrix rejects a measurement that combines both modes with a 
+`ValueError`. The numbered names let this system merge with `system_dummy`
+(`instrument`, `setpoint`), hence, the number 2 in both cases. 
 
 Scripts address the selected mode through its generated accessor, for example
-`system.StatefulDummy_mode1`; append `.setpoint` to read or write its parameter.
+`system.StatefulDummy_mode1`; append `.setpoint2` to read or write its
+parameter.
 
 ## Physical analogy
 
 A source measure unit (SMU) is one instrument with mutually exclusive source
 modes. Read the declarations through this example:
 
-| Role | SMU reading |
+| Declaration | SMU reading |
 |---|---|
-| `instrument` | the SMU |
+| `instrument2` | the SMU |
 | `mode1` | voltage-source mode |
 | `mode2` | current-source mode |
-| `setpoint` | sourced voltage or current |
+| `setpoint2` | sourced voltage or current |
 
-In `mode1`, `setpoint` is the sourced voltage. In `mode2`, it is the sourced
+In `mode1`, `setpoint2` is the sourced voltage. In `mode2`, it is the sourced
 current. The dummy represents both values with arbitrary units because its single
-`p2` channel stands in for either quantity. The pattern matches the real
-instrument: one SMU, one active mode, and one `setpoint` value in the selected
-measurement.
+`p2` channel stands in for either quantity. The `instrument2` device represents
+the pattern of a real instrument: one SMU, one active mode, and one `setpoint2`
+value in the selected measurement.
 
 ## Configuration
 
@@ -77,20 +79,20 @@ Use the matching `.mode2` section to override configuration for `mode2`.
 ## Using one mode
 
 In `sweep-generator` or `matrix-script`, load the file and select one of the two
-states. The selected state supplies the system accessor and the `setpoint`
+states. The selected state supplies the system accessor and the `setpoint2`
 column. A script can then sweep that mode:
 
 ```python
 init_datafile("stateful_measurement")
 
 for value in range(11):
-    system.StatefulDummy_mode1.setpoint = value
+    system.StatefulDummy_mode1.setpoint2 = value
     measure_system()
 ```
 
 For a measurement in the second mode, use
-`system.StatefulDummy_mode2.setpoint`.
+`system.StatefulDummy_mode2.setpoint2`.
 
 The parameter writes and reads the driver channel `p2` in both modes. The
-declared unit is `a.u.`, and the data column is named `setpoint`. The
+declared unit is `a.u.`, and the data column is named `setpoint2`. The
 `__init__` method records the `source` metadata in the measurement header.

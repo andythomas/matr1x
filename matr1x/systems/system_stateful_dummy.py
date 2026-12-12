@@ -52,30 +52,30 @@ class StatefulDummyMode1(StatefulDummy, state="mode1"):
 
     # Both modes declare the same device key. The shared exclusion group
     # rejects a measurement that combines them, so the key stays unique.
-    instrument: Device[dummy] = Device(
+    instrument2: Device[dummy] = Device(
         dummy,
         args=(ConfigRef("address"),),
         kwargs={"p2": ConfigRef("initial_setpoint")},
     )
 
-    setpoint: Parameter[float] = Parameter(
+    setpoint2: Parameter[float] = Parameter(
         unit="a.u.",
-        setter=["instrument", "p2"],
-        getter=["instrument", "p2"],
+        setter=["instrument2", "p2"],
+        getter=["instrument2", "p2"],
     )
 
 
 class StatefulDummyMode2(StatefulDummy, state="mode2"):
     """Parameters and the instrument available in the second mode."""
 
-    instrument: Device[dummy] = Device(
+    instrument2: Device[dummy] = Device(
         dummy,
         args=(ConfigRef("address"),),
         kwargs={"p2": ConfigRef("initial_setpoint")},
     )
 
-    setpoint: Parameter[float] = Parameter(
+    setpoint2: Parameter[float] = Parameter(
         unit="a.u.",
-        setter=["instrument", "p2"],
-        getter=["instrument", "p2"],
+        setter=["instrument2", "p2"],
+        getter=["instrument2", "p2"],
     )

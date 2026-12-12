@@ -34,20 +34,20 @@ def system_info() -> SystemInfo:
     return SystemInfo(
         classes=[accessor],
         devices={
-            "instrument": SystemDevice(
-                name="instrument",
+            "instrument2": SystemDevice(
+                name="instrument2",
                 description="Instrument handle.",
-                attr_name="instrument",
+                attr_name="instrument2",
                 accessor=accessor,
             )
         },
         parameters={
-            "setpoint": SystemParameter(
-                name="setpoint",
+            "setpoint2": SystemParameter(
+                name="setpoint2",
                 unit="A",
                 index=0,
                 settable=True,
-                attr_name="setpoint",
+                attr_name="setpoint2",
                 accessor=accessor,
             )
         },
@@ -113,8 +113,8 @@ def test_accessor_completion_keeps_only_documented_members():
         system_info(),
         completion("system.StatefulDummy_mode1."),
         labels(
-            "setpoint",
-            "instrument",
+            "setpoint2",
+            "instrument2",
             "measure",
             "value",
             "add_dev",
@@ -124,14 +124,14 @@ def test_accessor_completion_keeps_only_documented_members():
         ),
     )
 
-    assert labels_of(completions) == ("setpoint", "instrument", "measure", "value")
+    assert labels_of(completions) == ("setpoint2", "instrument2", "measure", "value")
 
 
 def test_deep_access_hides_private_names():
     """Nested attributes keep LSP results while hiding private names."""
     completions = public_completions(
         system_info(),
-        completion("system.StatefulDummy_mode1.instrument."),
+        completion("system.StatefulDummy_mode1.instrument2."),
         labels("query", "set_voltage", "_state"),
     )
 
