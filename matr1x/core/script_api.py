@@ -274,14 +274,14 @@ def _breakpoint(wrapped: Any, instance: Any, args: tuple[Any, ...], kwargs: dict
 
 def _inject_decorator(instance: System, decorator: Callable[..., Any]) -> None:
     """Inject decorator into instance methods."""
-    parameter_names = instance._parameter_method_names()
+    declared_members = instance._declared_member_names()
     for attr_name in dir(instance):
-        if attr_name in ["add_comment", "report"] or attr_name in parameter_names:
+        if attr_name in ["add_comment", "report"] or attr_name in declared_members:
             # exclude this methods from decoration since they are
             # potentially called from inside the decorator. anything
             # called inside the _interrupt function should be added
-            # here/not decorated. Parameter descriptors are excluded
-            # because reading them accesses devices.
+            # here/not decorated. Parameter and device descriptors are
+            # excluded because accessing them reads devices.
             continue
         attr = getattr(instance, attr_name)
         if isinstance(attr, types.MethodType):

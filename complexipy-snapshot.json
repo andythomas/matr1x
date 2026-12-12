@@ -138,10 +138,6 @@
     "file_name": "base.py",
     "functions": [
       {
-        "name": "System::set",
-        "complexity": 18
-      },
-      {
         "name": "System::init_datafile",
         "complexity": 22
       },
