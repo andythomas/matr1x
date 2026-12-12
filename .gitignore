@@ -21,3 +21,6 @@ _great_docs_build/
 .great-docs-build/
 .great-docs-cache/
 .great-docs/
+/docs/_quarto/
+/docs/_site/
+/docs/.cache/
