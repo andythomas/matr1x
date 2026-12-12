@@ -229,7 +229,7 @@ def test_declared_and_added_devices_coexist():
 
         def __init__(self) -> None:
             super().__init__()
-            self.add_dev("added", Driver, args=("added",))
+            self.add_dev("added", Driver, args=("added",))  # ty: ignore[deprecated]
 
     system = Mixed()
     assert list(system.devs) == ["declared", "added"]
@@ -244,7 +244,7 @@ def test_declared_and_added_devices_coexist():
 
         def __init__(self) -> None:
             super().__init__()
-            self.add_dev("declared", Driver)
+            self.add_dev("declared", Driver)  # ty: ignore[deprecated]
 
     with pytest.raises(ValueError, match="declared"):
         Collides()
@@ -415,8 +415,12 @@ def test_added_entries_resolve_references_and_callables():
         def __init__(self) -> None:
             super().__init__()
             self.config = SimpleNamespace(address="legacy", initial="9")
-            self.add_dev("legacy", Driver, args=legacy_args, kwargs=legacy_kwargs)
-            self.add_dev("referenced", Driver, args=(DeviceRef("legacy", "connection"),))
+            self.add_dev(  # ty: ignore[deprecated]
+                "legacy", Driver, args=legacy_args, kwargs=legacy_kwargs
+            )
+            self.add_dev(  # ty: ignore[deprecated]
+                "referenced", Driver, args=(DeviceRef("legacy", "connection"),)
+            )
 
     system = Legacy()
     system.set()
@@ -475,7 +479,7 @@ def test_add_dev_rejects_duplicates():
 
         def __init__(self) -> None:
             super().__init__()
-            self.add_dev("declared", Driver)
+            self.add_dev("declared", Driver)  # ty: ignore[deprecated]
 
     with pytest.raises(ValueError, match="declared"):
         Duplicate()

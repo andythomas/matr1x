@@ -372,6 +372,10 @@ def set_value(parameter: str | int, value: Any) -> Any:
     -------
     Any
         Set value.
+
+    Notes
+    -----
+    Deprecated in 8.7.0; assign the parameter descriptor instead.
     """
     state = _get_state()
     show_lineno()
@@ -397,6 +401,10 @@ def trigger_value(parameter: str | int) -> None:
     ----------
     parameter: str | int
         Parameter name or index.
+
+    Notes
+    -----
+    Deprecated in 8.7.0 without a replacement.
     """
     show_lineno()
     _get_state().system.trigger_value(parameter)
@@ -415,6 +423,10 @@ def read_value(parameter: str | int) -> Any:
     -------
     Any
         Result of system.read_value.
+
+    Notes
+    -----
+    Deprecated in 8.7.0; access the parameter descriptor instead.
     """
     show_lineno()
     return _get_state().system.read_value(parameter)

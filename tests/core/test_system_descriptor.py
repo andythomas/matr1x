@@ -189,7 +189,7 @@ def test_legacy_add_param_appends_after_declared_parameters():
         def __init__(self):
             """Register one legacy parameter after the declared ones."""
             super().__init__()
-            self.add_param("legacy", "V", None, "read_label")
+            self.add_param("legacy", "V", None, "read_label")  # ty: ignore[deprecated]
 
         def write_extra(self, value: float) -> None:
             """Store an extra value."""

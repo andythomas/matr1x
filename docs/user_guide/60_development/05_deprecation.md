@@ -36,16 +36,18 @@ Please note that the notiications overwrite each other and inform the correspond
 
 ## Deprecated items
 
-| Item                                  | Deprecation | Removal |
-| :------------------------------------ | :---------: | :-----: |
-| initialized `system`                  |    8.5.0    | >=8.7.0 |
-| `root_path` in config                 |    8.5.0    | >=8.7.0 |
-| `ntot` in `init_datafile`             |    8.6.0    | >=8.8.0 |
-| numpy input to `delta`/`delta3p`      |    8.6.0    | >=8.8.0 |
-| numpy return from `loadmatrix`        |    8.6.0    | >=8.8.0 |
-| `[matr1x.scripts]` config section     |    8.6.0    | >=8.8.0 |
-| legacy import paths (re-export shims) |    8.6.0    | >=8.8.0 |
-| `logging_format` config entry         |    8.6.0    | >=8.8.0 |
+| Item                                     | Deprecation | Removal |
+| :---------------------------------------- | :-----------: | :-------: |
+| initialized `system`                     |    8.5.0    | >=8.7.0 |
+| `root_path` in config                    |    8.5.0    | >=8.7.0 |
+| `ntot` in `init_datafile`                |    8.6.0    | >=8.8.0 |
+| numpy input to `delta`/`delta3p`         |    8.6.0    | >=8.8.0 |
+| numpy return from `loadmatrix`           |    8.6.0    | >=8.8.0 |
+| `[matr1x.scripts]` config section        |    8.6.0    | >=8.8.0 |
+| legacy import paths (re-export shims)    |    8.6.0    | >=8.8.0 |
+| `logging_format` config entry            |    8.6.0    | >=8.8.0 |
+| `set_value`/`read_value`/`trigger_value` |    8.7.0    | >=8.9.0 |
+| `System.add_dev`/`System.add_param`      |    8.7.0    | >=8.9.0 |
 [^logfmt]: Removed already in the current `development` version: the entry is
     ignored and triggers a warning for two releases; the warning check itself
     is removed in `>=8.8.0`.

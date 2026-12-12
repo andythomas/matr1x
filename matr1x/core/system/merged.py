@@ -95,7 +95,9 @@ class MergedSystem(System):
 
         # add timeUTC if not in system yet
         if "timeUTC" not in self.columns:
-            self.add_param("timeUTC", "s", default=None, setter=time.sleep, getter=time.time)
+            self.add_param(  # ty: ignore[deprecated]
+                "timeUTC", "s", default=None, setter=time.sleep, getter=time.time
+            )
             self._parameter_owners.append(None)
             self._parameter_accessors.append(None)
 

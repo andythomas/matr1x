@@ -144,9 +144,9 @@ The available functions are listed in the following lines. Please use hover (mou
     """in the left editor window to get more specific information about a particular function. """
     """Furthermore, auto-completion will try to suggest possible parameters.
 
-set_value(value_index/name, value)
-trigger_value(value_index/name)
-read_value(value_index/name)
+set_value(value_index/name, value) (deprecated)
+trigger_value(value_index/name) (deprecated)
+read_value(value_index/name) (deprecated)
 wait(seconds, until, message, silent)
 input(query, timeout, default_value)
 input_bool(query, timeout, default_value)
@@ -160,8 +160,8 @@ measure_system(print_setpoint, print_data, print_telemetry)
 Class-variable parameters and devices are accessed through the merged system,
 e.g. system.<SystemClass>.<parameter> and system.<SystemClass>.<device>.
 Devices are live driver instances only while the measurement is open.
-set_value/read_value/trigger_value remain available for parameters declared
-with the legacy add_param form.
+The legacy add_dev/add_param authoring methods and the
+set_value/read_value/trigger_value builtins are deprecated in 8.7.0.
 
 In addition, the following variables are available. Please use help to get a list of """
     """available parameters and devices. Note that user variable names must not start with """

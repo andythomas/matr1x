@@ -47,6 +47,7 @@ from typing import (
 )
 
 from pydantic import BaseModel, ValidationError
+from typing_extensions import deprecated
 
 import matr1x.core.config as core_config
 from matr1x.core.error_handling import Error, Result, Success
@@ -1453,6 +1454,11 @@ class System:
         else:
             self.dcdata["format"] = "text/plain; charset=UTF-8"
 
+    @deprecated(
+        "System.add_param() is deprecated since 8.7.0; declare the parameter "
+        "as a class variable instead. It will be removed in 8.9.0.",
+        category=None,
+    )
     def add_param(
         self,
         name: str | list[str],
@@ -1476,6 +1482,10 @@ class System:
         `dev_p2: Parameter[float] = Parameter(...)`, which also enables
         dot access in matrix-script. This method remains for parameters
         without a class variable and for compatibility.
+
+        Notes
+        -----
+        Deprecated in 8.7.0; declare the parameter as a class variable.
         """
         self.parameters.append(
             Parameter(
@@ -1496,6 +1506,11 @@ class System:
             )
         )
 
+    @deprecated(
+        "System.add_dev() is deprecated since 8.7.0; declare the device "
+        "as a class variable instead. It will be removed in 8.9.0.",
+        category=None,
+    )
     def add_dev(self, name, descriptor, args=None, kwargs=None, config_params=None):
         """
         Add a device to the device dictionary.
@@ -1513,6 +1528,10 @@ class System:
         config_params : dict, optional
             Dictionary with query configuration, see query
             function for details.
+
+        Notes
+        -----
+        Deprecated in 8.7.0; declare the device as a class variable.
         """
         if name in self.devs:
             raise ValueError(f"Device '{name}' is already registered")

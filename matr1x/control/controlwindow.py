@@ -820,7 +820,7 @@ class ControlWindow(LogWindowMixin, QMainWindow):
         # clear system of all parameters
         self.S_log.clear_parameters()
         # add timestamp to system
-        self.S_log.add_param("timeUTC", "s", getter=time.time)
+        self.S_log.add_param("timeUTC", "s", getter=time.time)  # ty: ignore[deprecated]
         # set up system with selected values
         for i, guidict in enumerate(self.guidicts):
             for key in guidict:
@@ -833,7 +833,9 @@ class ControlWindow(LogWindowMixin, QMainWindow):
                 ):
                     # make sure check state is True and if so add to
                     # logged parameters
-                    self.S_log.add_param(f"dict{i}/{key}", "", getter=lambda v=variable: v.value)
+                    self.S_log.add_param(  # ty: ignore[deprecated]
+                        f"dict{i}/{key}", "", getter=lambda v=variable: v.value
+                    )
         if len(self.S_log.parameters) == 1:
             QMessageBox.warning(
                 None,
