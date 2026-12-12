@@ -157,8 +157,9 @@ init_datafile(filename, comment, append, print_header, ntot (deprecated),
               reset_meta_data, reset_date)
 measure_system(print_setpoint, print_data, print_telemetry)
 
-Class-variable parameters are read and set through the merged system, e.g.
-system.<SystemClass>.<parameter>. Reading a parameter accesses the device;
+Class-variable parameters and devices are accessed through the merged system,
+e.g. system.<SystemClass>.<parameter> and system.<SystemClass>.<device>.
+Devices are live driver instances only while the measurement is open.
 set_value/read_value/trigger_value remain available for parameters declared
 with the legacy add_param form.
 

@@ -25,6 +25,7 @@ from pydantic import BaseModel
 
 from matr1x.core import script_api
 from matr1x.core.error_handling import Success
+from matr1x.core.models import SystemReference
 from matr1x.core.system import (
     ConfigRef,
     Device,
@@ -645,6 +646,36 @@ def test_smu_pattern_shares_one_key_and_excludes_modes():
         MergedSystem([voltage, current])
 
 
+def test_smu_example_fixture(input_dir):
+    """The bundled SMU fixture documents one lazy, shared device key."""
+    source = input_dir / "system_smu.py"
+    info = get_system_info([SystemReference(source=str(source), state="voltage")])
+    assert isinstance(info, Success)
+    device = info.value.devices["smu"]
+    assert device.annotation == "dummy"
+    assert device.driver_module == "matr1x.devices.dummy"
+    assert "from matr1x.devices.dummy import dummy as _dummy_0" in info.value.stub
+    assert "smu: _dummy_0" in info.value.stub
+
+    voltage_result = System.from_file(SystemReference(source=str(source), state="voltage"))
+    current_result = System.from_file(SystemReference(source=str(source), state="current"))
+    assert isinstance(voltage_result, Success)
+    assert isinstance(current_result, Success)
+    voltage = voltage_result.value
+    current = current_result.value
+    assert list(voltage.devs) == ["smu"]
+    assert list(current.devs) == ["smu"]
+    with pytest.raises(ValueError, match="share exclusion group"):
+        MergedSystem([voltage, current])
+
+    voltage.set()
+    try:
+        assert cast(Any, voltage).smu is voltage.devs["smu"]
+        assert cast(Any, voltage).voltage == 3.14
+    finally:
+        voltage.close()
+
+
 def test_merged_duplicate_device_names_still_fail():
     """Merging systems keeps rejecting duplicate device keys."""
 
@@ -662,6 +693,12 @@ def test_device_has_no_state_aware_api():
     """Device declarations do not accept a states filter."""
     with pytest.raises(TypeError):
         cast(Any, Device)(Driver, states=("one", "two"))
+
+
+def test_bundled_systems_declare_devices(repo_root):
+    """Bundled systems use device descriptors instead of add_dev calls."""
+    for path in (repo_root / "matr1x" / "systems").glob("system_*.py"):
+        assert ".add_dev(" not in path.read_text(), f"{path.name} uses add_dev"
 
 
 def test_device_metadata_records_driver_import():

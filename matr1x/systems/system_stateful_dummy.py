@@ -12,7 +12,7 @@ from types import MappingProxyType
 from pydantic import Field
 
 from matr1x.core.models import LocalTCPIPSocketVisaResource, SystemConfigModel
-from matr1x.core.system import Parameter, StatefulSystem
+from matr1x.core.system import ConfigRef, Device, Parameter, StatefulSystem
 from matr1x.devices.dummy import dummy
 
 
@@ -46,16 +46,19 @@ class StatefulDummy(StatefulSystem):
             StatefulDummyConfig,
             "matr1x.systems.system_stateful_dummy",
         )
-        self.add_dev(
-            state,
-            dummy,
-            args=(getattr(self.config, "address", ""),),
-            kwargs={"p2": self.config.initial_p2},
-        )
 
 
 class StatefulDummyPrimary(StatefulDummy, state="primary"):
-    """Parameters available in the primary state."""
+    """Parameters and the device available in the primary state."""
+
+    # Each state declares its own device, so device keys stay unique
+    # when state classes are merged. The config references are resolved
+    # when set() opens the device.
+    primary: Device[dummy] = Device(
+        dummy,
+        args=(ConfigRef("address"),),
+        kwargs={"p2": ConfigRef("initial_p2")},
+    )
 
     p2: Parameter[float] = Parameter(
         name="primary p2",
@@ -66,7 +69,13 @@ class StatefulDummyPrimary(StatefulDummy, state="primary"):
 
 
 class StatefulDummyPrimaryFast(StatefulDummy, state="primary_fast"):
-    """Parameters available in the primary_fast state."""
+    """Parameters and the device available in the primary_fast state."""
+
+    primary_fast: Device[dummy] = Device(
+        dummy,
+        args=(ConfigRef("address"),),
+        kwargs={"p2": ConfigRef("initial_p2")},
+    )
 
     p2: Parameter[float] = Parameter(
         name="primary_fast p2",
@@ -77,7 +86,13 @@ class StatefulDummyPrimaryFast(StatefulDummy, state="primary_fast"):
 
 
 class StatefulDummySecondary(StatefulDummy, state="secondary"):
-    """Parameters available in the secondary state."""
+    """Parameters and the device available in the secondary state."""
+
+    secondary: Device[dummy] = Device(
+        dummy,
+        args=(ConfigRef("address"),),
+        kwargs={"p2": ConfigRef("initial_p2")},
+    )
 
     p2: Parameter[float] = Parameter(
         name="secondary p2",
