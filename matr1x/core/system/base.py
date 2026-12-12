@@ -674,6 +674,163 @@ class Device(Generic[T]):
         raise AttributeError(f"Device '{name}' cannot be assigned; it is opened by System.set().")
 
 
+def _simple_name(name: Any) -> TypeGuard[str]:
+    """Return whether a name is usable as an identifier."""
+    return isinstance(name, str) and name.isidentifier() and not keyword.iskeyword(name)
+
+
+def _render_device_callable(value: Callable[..., Any]) -> str:
+    """Render a callable without exposing its memory address."""
+    module = getattr(value, "__module__", None)
+    qualname = getattr(value, "__qualname__", None)
+    if (
+        isinstance(module, str)
+        and isinstance(qualname, str)
+        and "<" not in qualname
+        and "<" not in module
+    ):
+        return f"{module}.{qualname}"
+    return "<computed>"
+
+
+def _render_device_value(value: Any, seen: set[int] | None = None) -> str:
+    """Render a device constructor value without calling or inspecting it."""
+    if isinstance(value, (ConfigRef, DeviceRef)):
+        return repr(value)
+    if value is None or type(value) in {bool, int, float, complex, str, bytes}:
+        return repr(value)
+    if type(value) in {list, tuple, set, frozenset, dict}:
+        return _render_device_container(value, seen)
+    if callable(value):
+        return _render_device_callable(value)
+    return "<object>"
+
+
+def _render_device_container(value: Any, seen: set[int] | None) -> str:
+    """Render a device constructor container, guarding against cycles."""
+    seen = set() if seen is None else seen
+    if id(value) in seen:
+        return "<object>"
+    seen.add(id(value))
+    if type(value) is dict:
+        items = ", ".join(
+            f"{_render_device_value(key, seen)}: {_render_device_value(item, seen)}"
+            for key, item in value.items()
+        )
+        return "{" + items + "}"
+    opening, closing = ("[", "]") if type(value) is list else ("{", "}")
+    items = ", ".join(_render_device_value(item, seen) for item in value)
+    if type(value) is tuple and len(value) == 1:
+        items += ","
+    return f"{opening}{items}{closing}"
+
+
+def _device_element_type(annotation: Any) -> Any | None:
+    """Return the instance type of a Device annotation, else None."""
+    origin = get_origin(annotation)
+    if not (isinstance(origin, type) and issubclass(origin, Device)):
+        return None
+    args = get_args(annotation)
+    return args[0] if args else None
+
+
+def _declared_device_annotation(cls: type, device: Device[Any]) -> str:
+    """Return the rendered instance type declared for one device."""
+    annotation = None
+    if device.attr_name:
+        for base in cls.__mro__:
+            annotation = _device_element_type(_class_annotations(base).get(device.attr_name))
+            if annotation is not None:
+                break
+    if annotation is None:
+        annotation = _device_element_type(getattr(device, "__orig_class__", None))
+    if annotation is None:
+        annotation = _device_annotation_fallback(cls, device)
+    if annotation is None or annotation is Any:
+        return "Any"
+    rendered = _render_annotation(annotation)
+    if rendered is not None:
+        return rendered
+    name = getattr(annotation, "__name__", None)
+    return name if _simple_name(name) else "Any"
+
+
+def _device_annotation_fallback(cls: type, device: Device[Any]) -> Any | None:
+    """Evaluate a postponed device annotation without its source module."""
+    if not device.attr_name:
+        return None
+    raw = None
+    for base in cls.__mro__:
+        raw = vars(base).get("__annotations__", {}).get(device.attr_name)
+        if raw is not None:
+            break
+    if raw is None:
+        return None
+    if not isinstance(raw, str):
+        return _device_element_type(raw)
+    namespace = dict(_annotation_globals(cls) or {})
+    localns = {"Device": Device}
+    driver_name = getattr(device.device_class, "__name__", None)
+    if _simple_name(driver_name):
+        localns[driver_name] = device.device_class
+    try:
+        return _device_element_type(eval(raw, namespace, localns))
+    except (NameError, SyntaxError, TypeError, AttributeError):
+        match = re.fullmatch(r"\s*Device\s*\[\s*[A-Za-z_]\w*\s*\]\s*", raw)
+        return device.device_class if match else None
+
+
+def _driver_binding(device_class: Any, system_module: str) -> tuple[str | None, str | None]:
+    """Return an importable module and binding for a driver class."""
+    module_name = getattr(device_class, "__module__", None)
+    qualname = getattr(device_class, "__qualname__", None)
+    if not isinstance(module_name, str):
+        return None, None
+    if module_name in {"__main__", "dummyname"} or module_name == system_module:
+        return None, None
+    parts = module_name.split(".")
+    if not all(_simple_name(part) for part in parts):
+        return None, None
+    return _find_driver_import(device_class, qualname, parts, system_module)
+
+
+def _find_driver_import(
+    device_class: Any, qualname: Any, parts: list[str], system_module: str
+) -> tuple[str | None, str | None]:
+    """Find the shortest loaded module that binds a driver class."""
+    for index in range(1, len(parts) + 1):
+        candidate = ".".join(parts[:index])
+        if candidate == system_module:
+            continue
+        module = sys.modules.get(candidate)
+        if module is None:
+            continue
+        binding = _module_driver_binding(module, device_class, qualname)
+        if binding is not None:
+            return candidate, binding
+    return None, None
+
+
+def _module_driver_binding(
+    module: types.ModuleType, device_class: Any, qualname: Any
+) -> str | None:
+    """Return the name a module binds a driver class under, if any."""
+    if _simple_name(qualname) and getattr(module, qualname, None) is device_class:
+        return qualname
+    for name, value in vars(module).items():
+        if value is device_class and _simple_name(name):
+            return name
+    return None
+
+
+def _render_device_description(device_class: Any, entry: list[Any]) -> str:
+    """Render a device description without resolving its constructor."""
+    class_name = getattr(device_class, "__name__", "<object>")
+    args = f", args={_render_device_value(entry[1])}" if len(entry) > 1 and entry[1] else ""
+    kwargs = f", kwargs={_render_device_value(entry[2])}" if len(entry) > 2 and entry[2] else ""
+    return f"Device of class {class_name}{args}{kwargs}"
+
+
 def _collect_declared_parameters(
     cls: type[System],
 ) -> tuple[Parameter | ReadOnlyParameter, ...]:
@@ -808,6 +965,7 @@ class System:
         # initialize devices dict
         self.devs = {}
         self._devs_init = {}  # variable holding dev init info for reopeneing
+        self._device_descriptors: dict[str, Device[Any]] = {}
         self.query_dict = {}  # store device information query
 
         # Allow warnings
@@ -1997,6 +2155,7 @@ class System:
             ]
             self.devs[device.name] = entry
             self._devs_init[device.name] = entry
+            self._device_descriptors[device.name] = device
             if device.config_params is not None:
                 self.system_config_params[device.name] = device.config_params
 
@@ -2338,18 +2497,30 @@ class System:
         return info
 
     def _add_devices_to_information(self, info: dict[str, Any]) -> None:
-        """Serialize configured devices into system information."""
-        for name, entry in self.devs.items():
-            device_class = entry[0]
-            class_name = getattr(
-                device_class, "__name__", str(device_class).split()[0].strip("'<>")
+        """Serialize declared devices into system information."""
+        for name, entry in self._devs_init.items():
+            owner = self._device_owner(name)
+            descriptor = owner._device_descriptors.get(name)
+            device_class = descriptor.device_class if descriptor is not None else entry[0]
+            driver_module, driver_name = _driver_binding(device_class, type(owner).__module__)
+            annotation = (
+                _declared_device_annotation(type(owner), descriptor)
+                if descriptor is not None
+                else "Any"
             )
-            args = f", args={entry[1]!s}" if len(entry) > 1 and entry[1] else ""
-            kwargs = f", kwargs={entry[2]!s}" if len(entry) > 2 and entry[2] else ""
             info["devices"][name] = {
                 "name": name,
-                "description": f"Device of class {class_name}{args}{kwargs}",
+                "description": _render_device_description(device_class, entry),
+                "attr_name": descriptor.attr_name if descriptor is not None else None,
+                "accessor": owner.accessor_name,
+                "annotation": annotation,
+                "driver_module": driver_module,
+                "driver_name": driver_name,
             }
+
+    def _device_owner(self, name: str) -> System:
+        """Return the system whose declarations own one device."""
+        return self
 
     def _parameter_accessor(self, index: int) -> str | None:
         """Return the stub class that owns one parameter."""

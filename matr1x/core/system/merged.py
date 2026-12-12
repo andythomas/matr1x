@@ -86,6 +86,7 @@ class MergedSystem(System):
         )
         self._parameter_owners: list[tuple[System, int] | None] = []
         self._parameter_accessors: list[str | None] = []
+        self._device_owners: dict[str, System] = {}
         parameter_entries = self._merge_subsystems()
         self._add_merged_parameters(parameter_entries)
 
@@ -156,6 +157,8 @@ class MergedSystem(System):
                 )
             seen_devices[device_name] = subsystem
             self.devs[device_name] = device
+            self._devs_init[device_name] = device
+            self._device_owners[device_name] = subsystem
         for device_name, config_params in subsystem.system_config_params.items():
             if device_name in self.system_config_params:
                 raise ValueError(f"Duplicate device configuration name '{device_name}'")
@@ -206,6 +209,10 @@ class MergedSystem(System):
             self.parameters.append(parameter)
             self._parameter_owners.append((subsystem, local_index))
             self._parameter_accessors.append(subsystem.accessor_name)
+
+    def _device_owner(self, name: str) -> System:
+        """Return the subsystem whose declarations own one device."""
+        return self._device_owners[name]
 
     def _parameter_accessor(self, index: int) -> str | None:
         """Return the accessor name of the subsystem owning a parameter."""

@@ -88,6 +88,11 @@ class SystemDevice(BaseModel):
 
     name: str
     description: str
+    attr_name: str | None = None
+    accessor: str | None = None
+    annotation: str = "Any"
+    driver_module: str | None = None
+    driver_name: str | None = None
 
 
 class SystemParameter(BaseModel):
@@ -188,10 +193,16 @@ class SystemInfo(BaseModel):
         text += "if TYPE_CHECKING:\n"
         text += "    from matr1x.core.system import Parameter, ReadOnlyParameter\n"
         text += "    from matr1x.core.system import System as _System\n"
+        imports, aliases = self._stub_drivers()
+        for module, binding, alias in imports:
+            text += f"    from {module} import {binding} as {alias}\n"
+        if imports:
+            text += "\n"
         for accessor in self._stub_accessors():
             text += f"    class {accessor}(_System):\n"
             text += self._add_variables(accessor)
             text += self._add_parameters(accessor)
+            text += self._add_devices(accessor, aliases)
             text += self._add_methods(accessor)
             text += "        pass\n"
         text += "    class _MergedSystem(_System):\n"
@@ -227,6 +238,39 @@ class SystemInfo(BaseModel):
                 else:
                     stub += f"        {var.name}: _Any\n"
         return stub
+
+    def _add_devices(self, name: str, aliases: dict[str, str]) -> str:
+        """Generate the device declarations for one class."""
+        stub = ""
+        for key, device in self.devices.items():
+            identifier = device.attr_name
+            if device.accessor != name or identifier is None:
+                continue
+            if not identifier.isidentifier() or keyword.iskeyword(identifier):
+                continue
+            stub += f"        {identifier}: {aliases.get(key, '_Any')}\n"
+        return stub
+
+    def _stub_drivers(self) -> tuple[list[tuple[str, str, str]], dict[str, str]]:
+        """Return guarded driver imports and their per-device aliases."""
+        imports: list[tuple[str, str, str]] = []
+        aliases: dict[str, str] = {}
+        bindings: dict[tuple[str, str], str] = {}
+        for key, device in self.devices.items():
+            if (
+                device.attr_name is None
+                or device.driver_module is None
+                or device.driver_name is None
+            ):
+                continue
+            binding = (device.driver_module, device.driver_name)
+            alias = bindings.get(binding)
+            if alias is None:
+                alias = f"_{device.driver_name}_{len(imports)}"
+                bindings[binding] = alias
+                imports.append((device.driver_module, device.driver_name, alias))
+            aliases[key] = alias
+        return imports, aliases
 
     def _add_parameters(self, name: str) -> str:
         """Generate the parameter declarations for one class."""

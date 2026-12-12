@@ -176,3 +176,58 @@ def test_merged_stub_reports_descriptor_typing_errors(tmp_path: Path):
     assert sum("invalid-assignment" in line for line in errors) == 1
     assert sum("missing-attribute" in line for line in errors) == 1
     assert all(str(script) in line for line in errors)
+
+
+DEVICE_SYSTEM_SOURCE = '''"""A system declaring a dummy device used by the typing test."""
+from __future__ import annotations
+
+from matr1x.core.system import Device, System
+from matr1x.devices.dummy import dummy
+
+
+class DeviceSystem(System):
+    """Provide one typed device handle."""
+
+    dev: Device[dummy] = Device(dummy, args=("TCPIP::localhost::10008::SOCKET",))
+'''
+
+DEVICE_USER_SOURCE = """\
+device = system.DeviceSystem.dev
+system.DeviceSystem.dev = 1
+system.DeviceSystem.missing = 1
+"""
+
+
+def test_stub_types_declared_devices(tmp_path: Path):
+    """The stub imports and annotates a declared driver type."""
+    ty = shutil.which("ty")
+    if ty is None:
+        pytest.skip("ty executable is not available")
+
+    system_file = tmp_path / "device_system.py"
+    system_file.write_text(DEVICE_SYSTEM_SOURCE)
+    info_result = get_system_info([system_file])
+    assert isinstance(info_result, Success)
+    info = info_result.value
+    assert info.devices["dev"].attr_name == "dev"
+    assert info.devices["dev"].driver_module == "matr1x.devices.dummy"
+    assert info.devices["dev"].driver_name == "dummy"
+    assert "from matr1x.devices.dummy import dummy as _dummy_0" in info.stub
+    assert "dev: _dummy_0" in info.stub
+
+    script = tmp_path / "device_user_script.py"
+    script.write_text(info.stub + DEVICE_USER_SOURCE)
+    result = subprocess.run(
+        [ty, "check", "--output-format", "concise", str(script)],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert result.returncode == 1
+    diagnostics = result.stdout.splitlines()
+    errors = [line for line in diagnostics if "error[" in line]
+    assert len(errors) == 2
+    assert sum("invalid-assignment" in line for line in errors) == 1
+    assert sum("missing-attribute" in line for line in errors) == 1
+    assert all(str(script) in line for line in errors)

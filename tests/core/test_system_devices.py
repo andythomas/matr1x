@@ -36,6 +36,7 @@ from matr1x.core.system import (
     System,
 )
 from matr1x.core.system.info import get_system_info
+from matr1x.devices.dummy import dummy
 
 
 class Driver:
@@ -505,8 +506,13 @@ def test_information_gathering_never_resolves_declarations():
 
     system = Metadata()
     info = system.grab_information()
-    assert info["devices"]["dev"]["name"] == "dev"
-    assert ExplodingDriver.__name__ in info["devices"]["dev"]["description"]
+    device = info["devices"]["dev"]
+    assert device["name"] == "dev"
+    assert ExplodingDriver.__name__ in device["description"]
+    assert device["annotation"] == "ExplodingDriver"
+    assert device["driver_module"] is None
+    assert device["driver_name"] is None
+    assert "0x" not in device["description"]
 
 
 def test_subprocess_information_does_not_construct_drivers(tmp_path):
@@ -536,7 +542,14 @@ def test_subprocess_information_does_not_construct_drivers(tmp_path):
     result = get_system_info([source])
 
     assert isinstance(result, Success)
-    assert result.value.devices["dev"].name == "dev"
+    device = result.value.devices["dev"]
+    assert device.name == "dev"
+    assert device.attr_name == "dev"
+    assert device.annotation == "ExplodingDriver"
+    assert device.driver_module is None
+    assert device.driver_name is None
+    assert "dev: _Any" in result.value.stub
+    assert str(source) not in result.value.stub
     assert not marker.exists()
 
 
@@ -573,6 +586,9 @@ def test_merged_qualified_access_routes_to_the_owner():
 
     assert merged.OwnerSystem.dev is merged.devs["dev"]
     assert merged.devs["dev"] is owner.devs["dev"]
+    device = merged.grab_information()["devices"]["dev"]
+    assert device["attr_name"] == "dev"
+    assert device["accessor"] == "OwnerSystem"
 
 
 def test_coexisting_states_merge_distinct_device_keys():
@@ -646,3 +662,21 @@ def test_device_has_no_state_aware_api():
     """Device declarations do not accept a states filter."""
     with pytest.raises(TypeError):
         cast(Any, Device)(Driver, states=("one", "two"))
+
+
+def test_device_metadata_records_driver_import():
+    """Device metadata exposes the driver binding used by the stub."""
+
+    class Metadata(System):
+        dev: Device[dummy] = Device(dummy, args=computed_args)
+
+    info = Metadata().grab_information()
+    device = info["devices"]["dev"]
+    assert device["name"] == "dev"
+    assert device["attr_name"] == "dev"
+    assert device["accessor"] == "Metadata"
+    assert device["annotation"] == "dummy"
+    assert device["driver_module"] == "matr1x.devices.dummy"
+    assert device["driver_name"] == "dummy"
+    assert "computed_args" in device["description"]
+    assert "0x" not in device["description"]
