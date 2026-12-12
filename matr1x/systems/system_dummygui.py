@@ -14,19 +14,12 @@
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 """Dummy system demonstrating integration of a control gui (control_dummy)."""
-# ============================
-# Custom import area
-# ============================
 
 from matr1x.control import control_dummy
 from matr1x.core.system import Device, Parameter, ReadOnlyParameter, System
 from matr1x.devices.scpi_dev import SCPIdeviceProtocol
 
-# ============================
 
-
-# ============================
-# define system class
 class GuiIntegration(System):
     """Dummy system demonstrating integration of a control gui (control_dummy)."""
 
