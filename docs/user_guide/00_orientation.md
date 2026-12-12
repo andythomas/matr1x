@@ -6,6 +6,8 @@ To give a better idea of the required coding effort and the resulting instrument
 ## Required coding effort
 
 We will have a look at `system_dummy.py`, which is part of this package.
+The declarations are covered in more detail in [System Programming](systems/system_programming.md),
+starting with [The Dummy System](systems/system_dummy.md).
 
 {{< include "matr1x/systems/system_dummy.py" lines="16-1000" >}}
 
@@ -48,7 +50,7 @@ After each step, the a measurement is performed and the following lines illustra
 init_datafile("orientation_output")
 
 for value in range(11):
-    system.Dummy.dev_p2 = value
+    system.Dummy.setpoint = value
     measure_system()
 ```
 
@@ -71,19 +73,19 @@ from matr1x.devices.dummy import dummy
 
 
 class Example(System):
-    dev: Device[dummy] = Device(
+    instrument: Device[dummy] = Device(
         dummy,
         args=(ConfigRef("address"),),
         kwargs={"p2": 5.0},
     )
-    value: Parameter[float] = Parameter(
-        unit="V",
-        setter=["dev", "p2"],
-        getter=["dev", "p2"],
+    setpoint: Parameter[float] = Parameter(
+        unit="a.u.",
+        setter=["instrument", "p2"],
+        getter=["instrument", "p2"],
     )
 ```
 
-The live driver is available as `system.Example.dev` while the measurement is open.
+The live driver is available as `system.Example.instrument` while the measurement is open.
 The legacy `add_dev` form remains supported for existing systems.
 
 ### One instrument with several modes

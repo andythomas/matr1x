@@ -25,13 +25,12 @@ class Dummy(System):
 
     # The device is instantiated with the given args when set() is called
     # upon start of the measurement; declaration alone never opens it.
-    dev: Device[dummy] = Device(dummy, args=("TCPIP::localhost::10007::SOCKET",))
+    instrument: Device[dummy] = Device(dummy, args=("TCPIP::localhost::10007::SOCKET",))
 
-    dev_p2: Parameter[float] = Parameter(
-        name="dev p2",  # column name differs from the identifier
-        unit="cnt",
-        setter=["dev", "p2"],
-        getter=["dev", "p2"],
+    setpoint: Parameter[float] = Parameter(
+        unit="a.u.",
+        setter=["instrument", "p2"],
+        getter=["instrument", "p2"],
     )
 
     def __init__(self):
@@ -39,4 +38,4 @@ class Dummy(System):
         super().__init__()
         self.dcdata["source"] = "dummy system for testing matr1x-matrix"
 
-        # The parameter above is available as `system.Dummy.dev_p2` in scripts.
+        # The parameter above is available as `system.Dummy.setpoint` in scripts.
