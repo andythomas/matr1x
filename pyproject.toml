@@ -236,14 +236,13 @@ dev = [
 ]
 
 docs = [
-    "great-docs[svg]==0.16.0"
+    "great-docs[svg]==0.18.0"
 ]
 
 [tool.uv]
 exclude-newer = "2 days"
-# ty is pinned to an exact version; allow locking versions published after the
-# relative exclude-newer cutoff (the cutoff is anchored to the lock date).
-exclude-newer-package = { ty = "2026-11-24", monaco-assets = "2026-11-24" }
+# great-docs 0.18.0 was released 2026-12-07, after the relative cutoff.
+exclude-newer-package = { great-docs = "2026-12-08" }
 
 [tool.complexipy]
 paths = ["matr1x", "tests"]

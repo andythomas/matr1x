@@ -68,7 +68,7 @@ import pytest
 from yaml12 import read_yaml
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-GREAT_DOCS_YML = REPO_ROOT / "great-docs.yml"
+GREAT_DOCS_YML = REPO_ROOT / "docs" / "great-docs.yml"
 SNAPSHOT_FILE = Path(__file__).resolve().parent / "data" / "public_api_snapshot.json"
 UPDATE_ENV = "MATR1X_UPDATE_API_SNAPSHOT"
 
