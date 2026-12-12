@@ -25,19 +25,12 @@ see
 https://davis.lbl.gov/Manuals/HDF5-1.8.7/Advanced/Chunking/index.html
 """
 
-# ============================
-# Custom import area
-# ============================
 import numpy
 
 from matr1x.core.system import Device, Parameter, ReadOnlyParameter, System
 from matr1x.devices.dummy import dummy
 
 
-# ============================
-# This area contains the required System definition and
-# the optional reimplementation of the set and reset function
-# ============================
 class Hdf5(System):
     """
     Measurement system with HDF5 support for testing matr1x-matrix.
