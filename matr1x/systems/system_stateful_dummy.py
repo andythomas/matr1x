@@ -20,21 +20,20 @@ class StatefulDummyConfig(SystemConfigModel):
     """Configuration for one selected dummy state."""
 
     address: LocalTCPIPSocketVisaResource = Field(
-        ...,
+        "TCPIP::localhost::10012::SOCKET",
         description="Local TCP/IP socket used by the dummy device",
     )
-    initial_p2: float = Field(3.14, description="Initial p2 value")
+    initial_setpoint: float = Field(3.14, description="Initial setpoint value")
 
 
 class StatefulDummy(StatefulSystem):
-    """Dummy system with exclusive and independently usable states."""
+    """Dummy system with exclusive operating modes."""
 
-    states = ("primary", "primary_fast", "secondary")
+    states = ("mode1", "mode2")
     state_exclusion_groups = MappingProxyType(
         {
-            "primary": "primary_device",
-            "primary_fast": "primary_device",
-            "secondary": "secondary_device",
+            "mode1": "instrument_mode",
+            "mode2": "instrument_mode",
         }
     )
 
@@ -48,55 +47,35 @@ class StatefulDummy(StatefulSystem):
         )
 
 
-class StatefulDummyPrimary(StatefulDummy, state="primary"):
-    """Parameters and the device available in the primary state."""
+class StatefulDummyMode1(StatefulDummy, state="mode1"):
+    """Parameters and the instrument available in the first mode."""
 
-    # Each state declares its own device, so device keys stay unique
-    # when state classes are merged. The config references are resolved
-    # when set() opens the device.
-    primary: Device[dummy] = Device(
+    # Both modes declare the same device key. The shared exclusion group
+    # rejects a measurement that combines them, so the key stays unique.
+    instrument: Device[dummy] = Device(
         dummy,
         args=(ConfigRef("address"),),
-        kwargs={"p2": ConfigRef("initial_p2")},
+        kwargs={"p2": ConfigRef("initial_setpoint")},
     )
 
-    p2: Parameter[float] = Parameter(
-        name="primary p2",
-        unit="cnt",
-        setter=["primary", "p2"],
-        getter=["primary", "p2"],
+    setpoint: Parameter[float] = Parameter(
+        unit="a.u.",
+        setter=["instrument", "p2"],
+        getter=["instrument", "p2"],
     )
 
 
-class StatefulDummyPrimaryFast(StatefulDummy, state="primary_fast"):
-    """Parameters and the device available in the primary_fast state."""
+class StatefulDummyMode2(StatefulDummy, state="mode2"):
+    """Parameters and the instrument available in the second mode."""
 
-    primary_fast: Device[dummy] = Device(
+    instrument: Device[dummy] = Device(
         dummy,
         args=(ConfigRef("address"),),
-        kwargs={"p2": ConfigRef("initial_p2")},
+        kwargs={"p2": ConfigRef("initial_setpoint")},
     )
 
-    p2: Parameter[float] = Parameter(
-        name="primary_fast p2",
-        unit="cnt",
-        setter=["primary_fast", "p2"],
-        getter=["primary_fast", "p2"],
-    )
-
-
-class StatefulDummySecondary(StatefulDummy, state="secondary"):
-    """Parameters and the device available in the secondary state."""
-
-    secondary: Device[dummy] = Device(
-        dummy,
-        args=(ConfigRef("address"),),
-        kwargs={"p2": ConfigRef("initial_p2")},
-    )
-
-    p2: Parameter[float] = Parameter(
-        name="secondary p2",
-        unit="cnt",
-        setter=["secondary", "p2"],
-        getter=["secondary", "p2"],
+    setpoint: Parameter[float] = Parameter(
+        unit="a.u.",
+        setter=["instrument", "p2"],
+        getter=["instrument", "p2"],
     )
