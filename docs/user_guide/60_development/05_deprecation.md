@@ -22,11 +22,11 @@ Assuming the current stable version is **`v8.4.0`**, the deprecation sequence wo
 | **`v8.6.0`** _(dev: `8.5.0dev`)_ | **Explicit Deprecation** |
 | **`>=v8.7.0`**                   | **Hard Removal**         |
 
-- **Soft Deprecation** The legacy item is marked as deprecated. A **soft notification** (auto-dismissing after a few seconds) is shown when the item is called. The replacement API is available.
-- **Explicit Deprecation** The notification is escalated to an **explicit alert** that must be manually dismissed to alert holdouts.
+- **Soft Deprecation** The legacy item is marked as deprecated in the reference and migration guides. Editor and type-checker diagnostics flag new use, and `matrix-script` marks deprecated functions in its help output. Authoring APIs produce no runtime notification or Python warning, so existing measurements keep running unchanged. Legacy import paths additionally log one warning per process and show a GUI notification. The replacement API is available.
+- **Explicit Deprecation** Runtime notices for the item are escalated to an **explicit alert** that must be dismissed manually, and the release notes call out the item to alert holdouts.
 - **Hard Removal** The old item is completely removed from the codebase. Calling it will result in an error.
 
-Please note that the notiications overwrite each other and inform the corresponding system programmer of any deprecated items as soon as possible.
+Please note that GUI notifications overwrite each other and inform the corresponding system programmer of any deprecated items as soon as possible.
 
 ## Upgrade Timeline
 
