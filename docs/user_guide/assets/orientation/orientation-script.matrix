@@ -6,5 +6,5 @@
 init_datafile("orientation_output")
 
 for value in range(11):
-    set_value("setpoint", value)
+    system.Dummy.setpoint = value
     measure_system()

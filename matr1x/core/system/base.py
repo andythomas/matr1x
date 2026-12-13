@@ -768,11 +768,19 @@ def _render_device_container(value: Any, seen: set[int] | None) -> str:
             for key, item in value.items()
         )
         return "{" + items + "}"
-    opening, closing = ("[", "]") if type(value) is list else ("{", "}")
+    if type(value) is list:
+        opening, closing = "[", "]"
+    elif type(value) is tuple:
+        opening, closing = "(", ")"
+    else:
+        opening, closing = "{", "}"
     items = ", ".join(_render_device_value(item, seen) for item in value)
     if type(value) is tuple and len(value) == 1:
         items += ","
-    return f"{opening}{items}{closing}"
+    rendered = f"{opening}{items}{closing}"
+    if type(value) is frozenset:
+        return f"frozenset({rendered})"
+    return rendered
 
 
 def _device_element_type(annotation: Any) -> Any | None:
@@ -2173,7 +2181,7 @@ class System:
         """
         Handle device opening/initialization.
 
-        For format of devs refer to `add_dev`
+        For the device declaration format refer to `Device`.
 
         Parameters
         ----------

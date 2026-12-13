@@ -299,8 +299,10 @@ class MergedSystem(System):
         for subsys in self.subsys:
             if attr == subsys.accessor_name:
                 return subsys
-            if hasattr(subsys, attr):
+            try:
                 return getattr(subsys, attr)
+            except AttributeError:
+                continue
         raise AttributeError(f"'{self.__class__.__name__}' object has no attribute '{attr}'")
 
     def _parameter_index(self, value: int | str) -> int:
