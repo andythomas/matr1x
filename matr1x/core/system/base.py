@@ -464,7 +464,11 @@ class Parameter(_ParameterBase[_ValueT]):
 
 
 class ReadOnlyParameter(_ParameterBase[_ValueT]):
-    """Declare a parameter that scripts may read but not set."""
+    """Declare a parameter that scripts may read but not set.
+
+    Accepts the constructor arguments of `Parameter`; assignment from
+    a script raises `AttributeError`.
+    """
 
     @property
     def settable(self) -> bool:
@@ -571,6 +575,16 @@ class ConfigRef:
 
     Use it as a device constructor argument or keyword value to read
     `system.config.<key>` after configuration loading.
+
+    Parameters
+    ----------
+    key : str
+        Configuration attribute read from `system.config`.
+
+    Raises
+    ------
+    TypeError
+        If `key` is not a string.
     """
 
     def __init__(self, key: str) -> None:
@@ -588,6 +602,18 @@ class DeviceRef:
 
     Use it as a device constructor argument or keyword value to read
     an attribute of a driver initialized earlier in the same call.
+
+    Parameters
+    ----------
+    device_name : str
+        Declared device key initialized earlier in the same call.
+    attr : str
+        Attribute read from that device's live handle.
+
+    Raises
+    ------
+    TypeError
+        If `device_name` or `attr` is not a string.
     """
 
     def __init__(self, device_name: str, attr: str) -> None:
@@ -607,6 +633,29 @@ class Device(Generic[T]):
     The generic argument is the live driver instance type. The
     declaration records the legacy `[class, args, kwargs]` construction
     entry; `System.set()` resolves it and constructs the driver later.
+
+    Parameters
+    ----------
+    device_class : type
+        Driver class constructed by `System.set()`.
+    args : tuple, list, or callable, optional
+        Positional constructor arguments, optionally resolved from a
+        `System` instance.
+    kwargs : dict or callable, optional
+        Keyword constructor arguments, optionally resolved from a
+        `System` instance.
+    config_params : dict, optional
+        Configuration keys stored in `system.system_config_params`.
+    name : str, optional
+        Device key; defaults to the class-variable name.
+
+    Raises
+    ------
+    TypeError
+        If `device_class` is not callable, `args` is not a tuple, list,
+        or callable, or `kwargs` or `config_params` has a wrong type.
+    ValueError
+        If `name` is not a valid Python identifier.
     """
 
     def __init__(
@@ -2789,7 +2838,12 @@ class System:
 
 
 class StatefulSystem(System):
-    """Base class for systems constructed in one predefined state."""
+    """Base class for systems constructed in one predefined state.
+
+    Declare `states` and `state_exclusion_groups` on a subclass, then
+    derive one implementation class per state with the `state='...'`
+    class keyword.
+    """
 
     stateful: ClassVar[bool] = True
     _DEFAULT_STATE_GROUP: ClassVar[str] = "__default__"
