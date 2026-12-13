@@ -42,7 +42,7 @@ entries, is written to and read from the device channel `p3`.
 `setpoint3` declares a trigger in addition to its setter and getter:
 
 ```python
-trigger=["instrument3", "trg"]
+trigger = ["instrument3", "trg"]
 ```
 
 A trigger is called once per measurement point, before the getter reads the
