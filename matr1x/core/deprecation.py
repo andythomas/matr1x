@@ -63,7 +63,7 @@ def notify_deprecated_access(old_path: str, new_path: str) -> None:
     if old_path in _notified:
         return
     _notified.add(old_path)
-    message = f"{old_path} is deprecated and will be removed in v8.8.0; use {new_path} instead."
+    message = f"{old_path} is deprecated and will be removed in v8.9.0; use {new_path} instead."
     logger.warning(f"{deprecation_marker} {message}")
     if _notifier is not None:
         _notifier(message)
