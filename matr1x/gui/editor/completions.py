@@ -19,6 +19,7 @@
 import io
 import keyword
 import tokenize
+from itertools import chain
 from typing import Any, TypeGuard
 
 from matr1x.core.models import SystemInfo
@@ -109,20 +110,13 @@ def _accessor_names(system_info: SystemInfo) -> set[str]:
 
 def _member_names(system_info: SystemInfo, accessor: str) -> set[str]:
     """Return declared parameters, devices, methods and variables."""
-    names: set[str] = set()
-    for parameter in system_info.parameters.values():
-        if parameter.accessor == accessor and _is_public_name(parameter.attr_name):
-            names.add(parameter.attr_name)
-    for device in system_info.devices.values():
-        if device.accessor == accessor and _is_public_name(device.attr_name):
-            names.add(device.attr_name)
-    for method in system_info.methods.values():
-        if method.prefix == accessor and _is_public_name(method.name):
-            names.add(method.name)
-    for variable in system_info.variables.values():
-        if variable.prefix == accessor and _is_public_name(variable.name):
-            names.add(variable.name)
-    return names
+    declared = chain(
+        ((item.accessor, item.attr_name) for item in system_info.parameters.values()),
+        ((item.accessor, item.attr_name) for item in system_info.devices.values()),
+        ((item.prefix, item.name) for item in system_info.methods.values()),
+        ((item.prefix, item.name) for item in system_info.variables.values()),
+    )
+    return {name for context, name in declared if context == accessor and _is_public_name(name)}
 
 
 def _is_public_name(name: str | None) -> TypeGuard[str]:
