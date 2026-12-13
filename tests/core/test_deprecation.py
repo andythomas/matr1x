@@ -37,7 +37,7 @@ def test_notify_deprecated_access_reports_once(notifier, caplog):
     with caplog.at_level(logging.WARNING, logger="matr1x.core.deprecation"):
         deprecation.notify_deprecated_access("a.b", "c.d")
         deprecation.notify_deprecated_access("a.b", "c.d")
-    assert notifier == ["a.b is deprecated and will be removed in v8.9.0; use c.d instead."]
+    assert notifier == ["a.b is deprecated and will be removed in v8.8.0; use c.d instead."]
     assert caplog.text.count("[MATR1X_DEPRECATED]") == 1
     assert "use c.d instead" in caplog.text
 
