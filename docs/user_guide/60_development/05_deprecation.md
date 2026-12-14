@@ -46,9 +46,16 @@ Please note that the notiications overwrite each other and inform the correspond
 | `[matr1x.scripts]` config section     |    8.6.0    | >=8.8.0 |
 | legacy import paths (re-export shims) |    8.6.0    | >=8.8.0 |
 | `logging_format` config entry         |    8.6.0    | >=8.8.0 |
+| legacy numbered `.<number>t` sweep files |    8.7.0    | >=9.0.0 |
 [^logfmt]: Removed already in the current `development` version: the entry is
     ignored and triggers a warning for two releases; the warning check itself
     is removed in `>=8.8.0`.
+
+Legacy sweep inputs carry a numbered `.<number>t` suffix, such as `.5t`
+or `.9t`, and are replaced by the v8 `.sw8` format. To migrate a sweep,
+open it in the Sweep Generator and save it; saving writes `.sw8`. Opening
+a legacy sweep shows a five-second soft notice. Legacy inputs are removed
+in v9.0.0.
 
 ## Removed in the current and previous `development` versions
 
