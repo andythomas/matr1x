@@ -56,7 +56,7 @@ def test_matrix_dummy(input_dir: Path, tmp_path: Path, monkeypatch):
     output has 6 data columns
     dataset has shape (9,)
     """
-    inputfile = input_dir / "sys_dummy_sweep_all.5t"
+    inputfile = input_dir / "sys_dummy_sweep_all.sw8"
     outputfile = tmp_path / f"{inputfile.stem}{output_extension}"
     # headless urwid screen, see UrwidMeasurement.prepare
     monkeypatch.setenv("CI", "true")
@@ -88,7 +88,7 @@ def test_matrix_dummy_merged(input_dir: Path, tmp_path: Path, monkeypatch):
     output has 10 data columns
     dataset has shape (11,)
     """
-    inputfile = input_dir / "sys_dummy_merged.8t"
+    inputfile = input_dir / "sys_dummy_merged.sw8"
     outputfile = tmp_path / f"test_merged{output_extension}"
     ret = run_matrix(monkeypatch, "-i", str(inputfile), "-o", str(outputfile), "--plain")
     assert ret == 0
@@ -118,7 +118,7 @@ def test_matrix_dummy_hdf5(input_dir: Path, tmp_path: Path, monkeypatch):
     output has 8 data columns
     datasets have expected shapes for flat, 1D, 2D arrays
     """
-    inputfile = input_dir / "sys_dummy_hdf5_sweep.3t"
+    inputfile = input_dir / "sys_dummy_hdf5_sweep.sw8"
     outputfile = tmp_path / f"test_hdf5.h5{output_extension}"
     ret = run_matrix(monkeypatch, "-i", str(inputfile), "-o", str(outputfile), "--plain")
     assert ret == 0

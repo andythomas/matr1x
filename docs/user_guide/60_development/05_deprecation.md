@@ -37,7 +37,7 @@ Please note that GUI notifications overwrite each other and inform the correspon
 ## Deprecated items
 
 | Item                                     | Deprecation | Removal |
-| :---------------------------------------- | :-----------: | :-------: |
+| :--------------------------------------- | :----------: | :------: |
 | initialized `system`                     |    8.5.0    | >=8.7.0 |
 | `root_path` in config                    |    8.5.0    | >=8.7.0 |
 | `ntot` in `init_datafile`                |    8.6.0    | >=8.8.0 |
@@ -48,9 +48,28 @@ Please note that GUI notifications overwrite each other and inform the correspon
 | `logging_format` config entry            |    8.6.0    | >=8.8.0 |
 | `set_value`/`read_value`/`trigger_value` |    8.7.0    | >=8.9.0 |
 | `System.add_dev`/`System.add_param`      |    8.7.0    | >=8.9.0 |
+| legacy numbered `.<number>t` sweep files |    8.7.0    | >=9.0.0 |
+| `GuiDict` instances in control windows   |    8.7.0    | >=9.0.0 |
 [^logfmt]: Removed already in the current `development` version: the entry is
     ignored and triggers a warning for two releases; the warning check itself
     is removed in `>=8.8.0`.
+
+Legacy sweep inputs carry a numbered `.<number>t` suffix, such as `.5t`
+or `.9t`, and are replaced by the v8 `.sw8` format. To migrate a sweep,
+open it in the Sweep Generator and save it; saving writes `.sw8`. Opening
+a legacy sweep shows a five-second soft notice. Legacy inputs are removed
+in v9.0.0.
+
+Passing already-created `GuiDict` instances to `ControlWindow` or
+`control_main` is deprecated. Pass the `GuiDict` subclass instead, so
+the control window creates and owns the panel:
+
+```python
+control_main("example", ControlWindow, guidicts=(ExamplePanel,))
+```
+
+Legacy instances still work until v9.0.0 and produce a warning in the
+log and a five-second soft notice.
 
 ## Removed in the current and previous `development` versions
 
