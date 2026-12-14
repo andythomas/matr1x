@@ -46,8 +46,8 @@ Please note that GUI notifications overwrite each other and inform the correspon
 | `[matr1x.scripts]` config section        |    8.6.0    | >=8.8.0 |
 | legacy import paths (re-export shims)    |    8.6.0    | >=8.8.0 |
 | `logging_format` config entry            |    8.6.0    | >=8.8.0 |
-| `set_value`/`read_value`/`trigger_value` |    8.7.0    | >=8.9.0 |
-| `System.add_dev`/`System.add_param`      |    8.7.0    | >=8.9.0 |
+| `set_value`/`read_value`/`trigger_value` |    8.7.0    | >=9.0.0 |
+| `System.add_dev`/`System.add_param`      |    8.7.0    | >=9.0.0 |
 | legacy numbered `.<number>t` sweep files |    8.7.0    | >=9.0.0 |
 | `GuiDict` instances in control windows   |    8.7.0    | >=9.0.0 |
 [^logfmt]: Removed already in the current `development` version: the entry is

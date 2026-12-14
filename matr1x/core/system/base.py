@@ -1513,7 +1513,7 @@ class System:
 
     @deprecated(
         "System.add_param() is deprecated since 8.7.0; declare the parameter "
-        "as a class variable instead. It will be removed in 8.9.0.",
+        "as a class variable instead. It will be removed in 9.0.0.",
         category=None,
     )
     def add_param(
@@ -1565,7 +1565,7 @@ class System:
 
     @deprecated(
         "System.add_dev() is deprecated since 8.7.0; declare the device "
-        "as a class variable instead. It will be removed in 8.9.0.",
+        "as a class variable instead. It will be removed in 9.0.0.",
         category=None,
     )
     def add_dev(self, name, descriptor, args=None, kwargs=None, config_params=None):

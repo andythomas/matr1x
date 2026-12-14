@@ -2,8 +2,8 @@
 
 ## Replace `add_dev` and `add_param` with class-variable declarations
 
-`System.add_dev()` and `System.add_param()` are deprecated in 8.7.0 and remain
-available until at least 8.9.0. Declare static devices and parameters as class
+`System.add_dev()` and `System.add_param()` are deprecated in 8.7.0 and
+remain available until 9.0.0. Declare static devices and parameters as class
 variables instead. Class-variable declarations also enable dot access in
 matrix-script.
 

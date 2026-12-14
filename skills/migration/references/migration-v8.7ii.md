@@ -3,7 +3,7 @@
 ## Replace `set_value`, `read_value`, and `trigger_value` in matrix-script
 
 The matrix-script builtins `set_value()`, `read_value()`, and `trigger_value()`
-are deprecated in 8.7.0 and remain available until at least 8.9.0. Access the
+are deprecated in 8.7.0 and remain available until 9.0.0. Access the
 parameter descriptors of the merged system instead.
 
 Before:
