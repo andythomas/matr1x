@@ -248,8 +248,10 @@ def control_main(
         Identifier string used as Window title and for the lock file.
     window_class : ControlWindow
         Class derived from QMainWindow to be used to construct the GUI.
-    guidicts : GuiDict, list or tuple of GuiDicts, optional
-        GuiDict class(es) with the definition of the GUI.
+    guidicts : GuiDict subclass, or a list or tuple of those, optional
+        GuiDict class(es) with the definition of the GUI. Passing
+        already-created GuiDict instances is deprecated and will be
+        removed in v9.0.0.
     extra_cmds : dict, optional
         Dictionary with commands for the measurement interface. While
         most commands will be connected with the GuiDicts, those which
