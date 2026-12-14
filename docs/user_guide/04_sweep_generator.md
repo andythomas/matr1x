@@ -79,3 +79,11 @@ This results in "1" as a value for the second column being added value of the fi
 For each of the values the corresponding parameter accepts (e.g. magnetic field along x and y), sweep generator will generate a column where the value can be set. 
 Since the parameter always requires two values to be set, the values in both columns need to be of equal length (i.e. we always need to provide both, x and y component of the field).
 Sweep Generator will inform you if the values in both columns are not of equal length.
+
+## Legacy sweep files
+
+The Sweep Generator saves sweeps in the `.sw8` input format. Files with the old
+numbered `.<number>t` suffix, such as `.5t` or `.9t`, are deprecated and are
+removed in v9.0.0. Opening such a file shows a five-second notice reminding you
+to migrate it. To migrate, open the file and save it; saving converts the sweep
+to `.sw8`.
