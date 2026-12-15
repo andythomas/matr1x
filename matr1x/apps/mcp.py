@@ -31,6 +31,7 @@ import polars as pl
 from mcp.server import MCPServer
 from mcp.types import ImageContent, TextContent
 
+from matr1x.analyzer.plotting import HOUSE_STYLE
 from matr1x.core.eval import delta_polars, loadmatrix
 
 logger = logging.getLogger(__name__)
@@ -39,51 +40,6 @@ mcp = MCPServer(
     "matr1x",
     description="Provide helpers when using the matr1x software package.",
 )
-
-_TEXTSIZE = 10
-_TICKSIZE = 3
-_FW = 300
-_FH = 200
-_LABELPAD = 4
-
-_PLOT_STYLE: dict[str, Any] = {
-    "figure.figsize": (_FW / 72, _FH / 72),
-    "axes.titlesize": _TEXTSIZE,
-    "axes.labelsize": _TEXTSIZE,
-    "xtick.labelsize": _TEXTSIZE,
-    "xtick.major.size": _TICKSIZE,
-    "ytick.labelsize": _TEXTSIZE,
-    "ytick.major.size": _TICKSIZE,
-    "legend.fontsize": _TEXTSIZE,
-    "font.size": _TEXTSIZE,
-    "axes.ymargin": 0.1,
-    "legend.handlelength": 1,
-    "legend.columnspacing": 0.5,
-    "legend.labelspacing": 0.25,
-    "legend.handletextpad": 0.5,
-    "legend.frameon": False,
-    "lines.markersize": 4,
-    "lines.linewidth": 1.5,
-    "markers.fillstyle": "none",
-    "lines.markeredgewidth": 0.75,
-    "errorbar.capsize": 3,
-    "axes.formatter.useoffset": False,
-    "axes.linewidth": 1,
-    "axes.labelpad": _LABELPAD,
-    "axes.prop_cycle": plt.cycler(
-        color=["#3f3f3f", "#9b193f", "#066682", "#70068a", "#d17f02", "#017d7d", "#d13102"],
-    ),
-    "figure.subplot.left": 45 / _FW,
-    "figure.subplot.right": (_FW - 10) / _FW,
-    "figure.subplot.bottom": 30 / _FH,
-    "figure.subplot.top": (_FH - 10) / _FH,
-    "ytick.right": False,
-    "xtick.top": False,
-    "ytick.direction": "out",
-    "xtick.direction": "out",
-    "savefig.format": "png",
-    "savefig.dpi": 216,
-}
 
 
 def _load_frame(filename: Path) -> tuple[pl.DataFrame, dict[str, str]]:
@@ -237,7 +193,7 @@ def _render(
     filename: Path,
 ) -> list[TextContent | ImageContent]:
     """Render the frame to a PNG and build the tool result."""
-    plt.rcParams.update(cast(Any, _PLOT_STYLE))
+    plt.rcParams.update(HOUSE_STYLE)
     if x is None and y is None:
         return _error("at least one of x or y is required")
     # If only x is given, use it as the y axis and plot against the row index.

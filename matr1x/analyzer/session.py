@@ -22,9 +22,19 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import Concatenate, ParamSpec, Protocol, TypeVar, cast
 
+from matplotlib.figure import Figure
+
 from matr1x.analyzer.journal import ActionRecord, ActionValue, Journal
 from matr1x.analyzer.loaders import LoaderRegistry, create_default_registry
 from matr1x.analyzer.model import ColumnInfo, Dataset
+from matr1x.analyzer.plotting import (
+    AxesSpec,
+    FigureSpec,
+    MapKind,
+    TraceSpec,
+    XYKind,
+    render,
+)
 
 __all__ = ["AnalysisSession", "recorded"]
 
@@ -91,6 +101,7 @@ class AnalysisSession:
         self.registry = registry if registry is not None else create_default_registry()
         self.journal = Journal()
         self.changed: list[Callable[[], None]] = []
+        self.figure_spec = FigureSpec()
         self._datasets: dict[str, Dataset] = {}
 
     @property
@@ -196,3 +207,239 @@ class AnalysisSession:
         """
         self.dataset(dataset_id)
         del self._datasets[dataset_id]
+
+    def _axes_spec(self, axes: int) -> AxesSpec:
+        """Return one axes specification, defaulting to an empty one."""
+        if axes < 0:
+            raise ValueError(f"axes index must not be negative: {axes}")
+        if axes < len(self.figure_spec.axes):
+            return self.figure_spec.axes[axes]
+        return AxesSpec()
+
+    def _axes_with(self, axes: int) -> tuple[AxesSpec, ...]:
+        """Return the axes specifications extended through an index."""
+        if axes < 0:
+            raise ValueError(f"axes index must not be negative: {axes}")
+        missing = axes + 1 - len(self.figure_spec.axes)
+        if missing <= 0:
+            return self.figure_spec.axes
+        return self.figure_spec.axes + (AxesSpec(),) * missing
+
+    def _set_axes_spec(self, axes: int, axes_spec: AxesSpec) -> None:
+        """Replace one axes specification and extend the subplot grid."""
+        specs = list(self._axes_with(axes))
+        specs[axes] = axes_spec
+        self.figure_spec = replace(self.figure_spec, axes=tuple(specs))
+
+    def _add_trace(self, trace: TraceSpec) -> None:
+        """Append a trace and extend the subplot grid if needed."""
+        axes = self._axes_with(trace.axes)
+        self.figure_spec = replace(
+            self.figure_spec,
+            traces=(*self.figure_spec.traces, trace),
+            axes=axes,
+        )
+
+    @recorded
+    def plot_xy(
+        self,
+        dataset: str,
+        x: str,
+        y: str,
+        *,
+        axes: int = 0,
+        kind: XYKind = "line",
+        label: str | None = None,
+    ) -> None:
+        """
+        Add an x/y line or scatter trace to the figure.
+
+        Parameters
+        ----------
+        dataset : str
+            The id returned by `load`.
+        x, y : str
+            Column names for the horizontal and vertical axes.
+        axes : int, optional
+            Subplot index; additional subplots are added as needed.
+        kind : {"line", "scatter"}, optional
+            Draw connected points or markers.
+        label : str, optional
+            Legend label; includes the dataset id by default.
+
+        Raises
+        ------
+        KeyError
+            If the dataset or a column is not available.
+        ValueError
+            If the subplot index is negative.
+        """
+        data = self.dataset(dataset)
+        if kind not in ("line", "scatter"):
+            raise ValueError(f"unknown xy kind: {kind!r}")
+        data.column(x)
+        data.column(y)
+        self._add_trace(TraceSpec(dataset, x, y, kind=kind, axes=axes, label=label))
+
+    @recorded
+    def plot_map(
+        self,
+        dataset: str,
+        x: str,
+        y: str,
+        z: str,
+        *,
+        axes: int = 0,
+        kind: MapKind = "heatmap",
+        label: str | None = None,
+    ) -> None:
+        """
+        Add a heatmap or 3D trace from long-format data.
+
+        Parameters
+        ----------
+        dataset : str
+            The id returned by `load`.
+        x, y, z : str
+            Column names of the two coordinates and the value.
+        axes : int, optional
+            Subplot index; additional subplots are added as needed.
+        kind : {"heatmap", "surface", "wireframe", "scatter3d"}, optional
+            Render the data as a heatmap or a 3D representation.
+        label : str, optional
+            Trace label.
+
+        Raises
+        ------
+        KeyError
+            If the dataset or a column is not available.
+        ValueError
+            If the subplot index is negative, the kind is unknown, or
+            more than one value exists per coordinate.
+        """
+        data = self.dataset(dataset)
+        if kind not in ("heatmap", "surface", "wireframe", "scatter3d"):
+            raise ValueError(f"unknown map kind: {kind!r}")
+        data.to_grid(x, y, z)
+        self._add_trace(TraceSpec(dataset, x, y, z, kind, axes, label))
+
+    @recorded
+    def clear_figure(self) -> None:
+        """Remove all traces and reset the figure specification."""
+        self.figure_spec = FigureSpec()
+
+    @recorded
+    def set_labels(
+        self,
+        *,
+        xlabel: str | None = None,
+        ylabel: str | None = None,
+        title: str | None = None,
+        axes: int = 0,
+    ) -> None:
+        """
+        Set labels of one subplot, leaving omitted labels unchanged.
+
+        Parameters
+        ----------
+        xlabel, ylabel, title : str, optional
+            Labels to set; empty strings clear a label.
+        axes : int, optional
+            Subplot index; additional subplots are added as needed.
+
+        Raises
+        ------
+        ValueError
+            If the subplot index is negative.
+        """
+        axes_spec = self._axes_spec(axes)
+        self._set_axes_spec(
+            axes,
+            replace(
+                axes_spec,
+                xlabel=axes_spec.xlabel if xlabel is None else xlabel,
+                ylabel=axes_spec.ylabel if ylabel is None else ylabel,
+                title=axes_spec.title if title is None else title,
+            ),
+        )
+
+    @recorded
+    def set_scale(
+        self,
+        *,
+        xlog: bool | None = None,
+        ylog: bool | None = None,
+        axes: int = 0,
+    ) -> None:
+        """
+        Set logarithmic axes of one subplot, leaving omitted axes unchanged.
+
+        Parameters
+        ----------
+        xlog, ylog : bool, optional
+            Whether the respective axis is logarithmic.
+        axes : int, optional
+            Subplot index; additional subplots are added as needed.
+
+        Raises
+        ------
+        ValueError
+            If the subplot index is negative.
+        """
+        axes_spec = self._axes_spec(axes)
+        self._set_axes_spec(
+            axes,
+            replace(
+                axes_spec,
+                xlog=axes_spec.xlog if xlog is None else xlog,
+                ylog=axes_spec.ylog if ylog is None else ylog,
+            ),
+        )
+
+    @recorded
+    def set_limits(
+        self,
+        *,
+        xlim: tuple[float, float] | None = None,
+        ylim: tuple[float, float] | None = None,
+        axes: int = 0,
+    ) -> None:
+        """
+        Set axis limits of one subplot, leaving omitted limits unchanged.
+
+        Parameters
+        ----------
+        xlim, ylim : tuple of float, optional
+            Lower and upper limit of the respective axis.
+        axes : int, optional
+            Subplot index; additional subplots are added as needed.
+
+        Raises
+        ------
+        ValueError
+            If the subplot index is negative.
+        """
+        axes_spec = self._axes_spec(axes)
+        self._set_axes_spec(
+            axes,
+            replace(
+                axes_spec,
+                xlim=axes_spec.xlim if xlim is None else xlim,
+                ylim=axes_spec.ylim if ylim is None else ylim,
+            ),
+        )
+
+    def render(self) -> Figure:
+        """Render the current figure specification."""
+        return render(self.figure_spec, self.datasets)
+
+    def save_figure(self, path: str | Path) -> None:
+        """
+        Write the current figure to a file.
+
+        Parameters
+        ----------
+        path : str or Path
+            Output file; the format is inferred from its suffix.
+        """
+        self.render().savefig(path)
