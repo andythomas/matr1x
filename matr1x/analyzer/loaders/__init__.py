@@ -14,3 +14,59 @@
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 """Discover and manage data loader plugins."""
+
+from pathlib import Path
+
+from matr1x.analyzer.loaders.base import DataLoader, LoaderError
+from matr1x.analyzer.model import Dataset
+
+__all__ = ["LoaderRegistry"]
+
+
+class LoaderRegistry:
+    """Select a loader for a path from registered plugins."""
+
+    def __init__(self) -> None:
+        """Create an empty loader registry."""
+        self._loaders: list[DataLoader] = []
+
+    @property
+    def loaders(self) -> tuple[DataLoader, ...]:
+        """Return the registered loaders in registration order."""
+        return tuple(self._loaders)
+
+    def register(self, loader: DataLoader) -> DataLoader:
+        """Add a loader plugin and return it."""
+        if any(existing.name == loader.name for existing in self._loaders):
+            raise ValueError(f"a loader named {loader.name!r} is already registered")
+        self._loaders.append(loader)
+        return loader
+
+    def loader_for(self, path: Path) -> DataLoader:
+        """Return the first registered loader that accepts a path."""
+        path = Path(path)
+        for loader in self._loaders:
+            if loader.sniff(path):
+                return loader
+        suffixes = sorted(
+            {suffix.lower() for loader in self._loaders for suffix in loader.suffixes}
+        )
+        supported = ", ".join(suffixes) or "none"
+        raise LoaderError(f"no loader for {path.name!r}; supported suffixes: {supported}")
+
+    def load(self, path: Path) -> Dataset:
+        """Load a file with the loader registered for its type."""
+        path = Path(path)
+        return self.loader_for(path).load(path)
+
+    def file_dialog_filter(self) -> str:
+        """Return a Qt file-dialog filter for all supported files."""
+        suffixes = sorted(
+            {suffix.lower() for loader in self._loaders for suffix in loader.suffixes},
+            key=lambda value: (len(value), value),
+            reverse=True,
+        )
+        patterns = " ".join(f"*{suffix}" for suffix in suffixes)
+        filters = [f"Data files ({patterns})"] if patterns else []
+        filters.append("All files (*)")
+        return ";;".join(filters)

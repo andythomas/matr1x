@@ -14,3 +14,29 @@
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 """Define the data loader protocol and errors."""
+
+from pathlib import Path
+from typing import ClassVar, Protocol
+
+from matr1x.analyzer.model import Dataset
+
+__all__ = ["DataLoader", "LoaderError"]
+
+
+class LoaderError(ValueError):
+    """Signal a file that no loader can read."""
+
+
+class DataLoader(Protocol):
+    """Define a file format that matrix-analyzer can open."""
+
+    name: ClassVar[str]
+    suffixes: ClassVar[tuple[str, ...]]
+
+    def sniff(self, path: Path) -> bool:
+        """Return whether this loader can read the file."""
+        ...
+
+    def load(self, path: Path) -> Dataset:
+        """Read the file into a dataset."""
+        ...
