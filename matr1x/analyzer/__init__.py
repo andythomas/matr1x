@@ -16,5 +16,6 @@
 """Headless analysis API used by matrix-analyzer."""
 
 from matr1x.analyzer.model import ColumnInfo, Dataset, GridData
+from matr1x.analyzer.session import AnalysisSession
 
-__all__ = ["ColumnInfo", "Dataset", "GridData"]
+__all__ = ["AnalysisSession", "ColumnInfo", "Dataset", "GridData"]
