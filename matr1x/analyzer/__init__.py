@@ -14,3 +14,7 @@
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 """Headless analysis API used by matrix-analyzer."""
+
+from matr1x.analyzer.model import ColumnInfo, Dataset, GridData
+
+__all__ = ["ColumnInfo", "Dataset", "GridData"]
