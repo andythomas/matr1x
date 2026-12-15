@@ -15,12 +15,44 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 """Discover and manage data loader plugins."""
 
+import logging
+from importlib.metadata import entry_points
 from pathlib import Path
 
 from matr1x.analyzer.loaders.base import DataLoader, LoaderError
 from matr1x.analyzer.model import Dataset
 
-__all__ = ["LoaderRegistry"]
+ENTRY_POINT_GROUP = "matr1x.analyzer.loaders"
+logger = logging.getLogger(__name__)
+
+__all__ = [
+    "ENTRY_POINT_GROUP",
+    "DataLoader",
+    "LoaderError",
+    "LoaderRegistry",
+    "create_default_registry",
+    "discover_loaders",
+]
+
+
+def discover_loaders() -> tuple[DataLoader, ...]:
+    """Return loader classes published through entry points."""
+    loaders: list[DataLoader] = []
+    names: set[str] = set()
+    for entry_point in entry_points(group=ENTRY_POINT_GROUP):
+        try:
+            candidate = entry_point.load()()
+            if not isinstance(candidate, DataLoader):
+                raise TypeError("entry point does not provide a DataLoader")
+        except Exception as error:  # noqa: BLE001 - plugins are untrusted
+            logger.warning("Skipping loader plugin %r: %s", entry_point.name, error)
+            continue
+        if candidate.name in names:
+            logger.warning("Skipping duplicate loader plugin %r", candidate.name)
+            continue
+        names.add(candidate.name)
+        loaders.append(candidate)
+    return tuple(loaders)
 
 
 class LoaderRegistry:
@@ -70,3 +102,11 @@ class LoaderRegistry:
         filters = [f"Data files ({patterns})"] if patterns else []
         filters.append("All files (*)")
         return ";;".join(filters)
+
+
+def create_default_registry() -> LoaderRegistry:
+    """Return a registry with all discovered loaders."""
+    registry = LoaderRegistry()
+    for loader in discover_loaders():
+        registry.register(loader)
+    return registry

@@ -71,6 +71,9 @@ matrix-preview = "matr1x.apps.preview:main"
 matrix-analyzer = "matr1x.apps.matrix_analyzer:main"
 control-dummy = "matr1x.control.control_dummy:main"
 
+[project.entry-points."matr1x.analyzer.loaders"]
+matrix = "matr1x.analyzer.loaders.matrix:MatrixLoader"
+
 [project.urls]
 Homepage = "https://github.com/andythomas/matr1x"
 Documentation = "https://andythomas.github.io/matr1x/"

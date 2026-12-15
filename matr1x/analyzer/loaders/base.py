@@ -16,7 +16,7 @@
 """Define the data loader protocol and errors."""
 
 from pathlib import Path
-from typing import ClassVar, Protocol
+from typing import ClassVar, Protocol, runtime_checkable
 
 from matr1x.analyzer.model import Dataset
 
@@ -27,6 +27,7 @@ class LoaderError(ValueError):
     """Signal a file that no loader can read."""
 
 
+@runtime_checkable
 class DataLoader(Protocol):
     """Define a file format that matrix-analyzer can open."""
 
