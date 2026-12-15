@@ -13,7 +13,7 @@
 #
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
-"""Test the matrix-analyzer GUI shell."""
+"""Test the matrix-analyzer GUI."""
 
 import pytest
 
@@ -23,7 +23,7 @@ from matr1x.apps import matrix_analyzer
 
 
 def test_matrix_analyzer_run(qtbot, qapp):
-    """Start matrix-analyzer and verify that the window is visible."""
+    """Show the matrix-analyzer window."""
     main_window = matrix_analyzer.MainWindow()
     main_window.show()
     qtbot.addWidget(main_window)
@@ -31,3 +31,16 @@ def test_matrix_analyzer_run(qtbot, qapp):
     qapp.processEvents()
     assert main_window.isVisible()
     assert main_window.windowTitle() == "Matrix Analyzer"
+
+
+def test_matrix_analyzer_lists_datasets(qtbot, qapp, data_dir):
+    """List multiple loaded datasets in the dataset panel."""
+    main_window = matrix_analyzer.MainWindow()
+    qtbot.addWidget(main_window)
+    first = main_window.session.load(data_dir / "random_test.ma8")
+    second = main_window.session.load(data_dir / "ARMR.ma6")
+    assert first != second
+    assert main_window.dataset_panel.dataset_ids() == (first, second)
+    item = main_window.dataset_panel.tree.topLevelItem(0)
+    assert item is not None
+    assert item.childCount() == len(main_window.session.columns(first))

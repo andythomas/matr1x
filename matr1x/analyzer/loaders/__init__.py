@@ -91,6 +91,13 @@ class LoaderRegistry:
         path = Path(path)
         return self.loader_for(path).load(path)
 
+    @property
+    def suffixes(self) -> tuple[str, ...]:
+        """Return all supported file suffixes."""
+        return tuple(
+            sorted({suffix.lower() for loader in self._loaders for suffix in loader.suffixes})
+        )
+
     def file_dialog_filter(self) -> str:
         """Return a Qt file-dialog filter for all supported files."""
         suffixes = sorted(
