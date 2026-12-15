@@ -53,6 +53,9 @@ mcp = [
 ppms = [
     "MultiPyVu >= 3.6.1", # for matr1x/devices/quantumdesign/ppms,
 ]
+analyzer = [
+    "matplotlib >= 3.6", # for matrix-analyzer
+]
 
 [project.scripts]
 matrix = "matr1x.apps.cli:main"
@@ -65,6 +68,7 @@ matrix-gui = "matr1x.apps.queue:main"
 sweep-generator = "matr1x.apps.sweep_generator:main"
 matrix-script = "matr1x.apps.script:main"
 matrix-preview = "matr1x.apps.preview:main"
+matrix-analyzer = "matr1x.apps.matrix_analyzer:main"
 control-dummy = "matr1x.control.control_dummy:main"
 
 [project.urls]
@@ -167,7 +171,7 @@ forbidden_modules = [
 ]
 
 [[tool.importlinter.contracts]]
-name = "layering: apps > systems > control > gui > devices > core"
+name = "layering: apps > systems > control > gui > devices > analyzer > core"
 type = "layers"
 layers = [
     "matr1x.apps",
@@ -175,6 +179,7 @@ layers = [
     "matr1x.control",
     "matr1x.gui",
     "matr1x.devices",
+    "matr1x.analyzer",
     "matr1x.core",
 ]
 
@@ -186,16 +191,18 @@ modules = [
     "matr1x.apps.queue",
     "matr1x.apps.script",
     "matr1x.apps.preview",
+    "matr1x.apps.matrix_analyzer",
     "matr1x.apps.desktop_integration",
     "matr1x.apps.sweep_generator",
 ]
 
 [[tool.importlinter.contracts]]
-name = "core and devices must not import Qt"
+name = "core, devices and analyzer must not import Qt"
 type = "forbidden"
 source_modules = [
     "matr1x.core",
     "matr1x.devices",
+    "matr1x.analyzer",
 ]
 forbidden_modules = [
     "PySide6",
