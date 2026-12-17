@@ -26,14 +26,28 @@ import os
 import re
 import sys
 import time
+import types
 from collections.abc import Callable, Iterable, Mapping
 from functools import cached_property
 from operator import attrgetter
 from pathlib import Path
 from types import MappingProxyType
-from typing import Any, ClassVar, TypeGuard, TypeVar, cast
+from typing import (
+    Any,
+    ClassVar,
+    Generic,
+    Never,
+    TypeGuard,
+    TypeVar,
+    Union,
+    cast,
+    get_args,
+    get_origin,
+    overload,
+)
 
 from pydantic import BaseModel, ValidationError
+from typing_extensions import deprecated
 
 import matr1x.core.config as core_config
 from matr1x.core.error_handling import Error, Result, Success
@@ -69,6 +83,7 @@ ConfigValue = str | Callable[[], Any] | ConfigScheme
 ConfigParameter = dict[str, ConfigValue]
 
 T = TypeVar("T")
+_ValueT = TypeVar("_ValueT")
 
 
 class DcDict(dict):
@@ -140,7 +155,7 @@ class DcDict(dict):
             super().__setitem__(key, sep[1:] + value)
 
 
-class Parameter:
+class _ParameterBase(Generic[_ValueT]):
     """
     Define a measurement parameter.
 
@@ -188,10 +203,13 @@ class Parameter:
         If parameter types are incorrect.
     """
 
+    set_observer: ClassVar[Callable[..., None] | None] = None
+    """Optional callback invoked after a descriptor sets a parameter."""
+
     def __init__(
         self,
-        name: str | list[str],
-        unit: str | list[str],
+        name: str | list[str] | None = None,
+        unit: str | list[str] = "",
         setter=None,
         getter=None,
         default: float | list[float] | None = None,
@@ -206,29 +224,11 @@ class Parameter:
         trigger_kwargs: dict[str, Any] | None = None,
         label: str | None = None,
     ):
-        # general error checking
-        if any([isinstance(name, (list, tuple)), isinstance(unit, (list, tuple))]):
-            if not (
-                isinstance(unit, (list, tuple))
-                and isinstance(name, (list, tuple))
-                and (dtypes is None or isinstance(dtypes, (list, type)))
-            ):
-                raise TypeError(
-                    "Name, unit must be of the same type"
-                    " together with dtypes "
-                    "(i.e. all list or all string, "
-                    "dtypes can also be None)"
-                )
-            if len(name) != len(unit):
-                raise ValueError("Name and unit have unequal length")
-            if dtypes is not None and len(name) != len(dtypes):
-                raise ValueError("Name and dtypes have unequal length")
-            for val, key in zip([chunks, default], ["chunks", "default"]):
-                if val is not None:
-                    if not isinstance(val, (list, tuple)):
-                        raise TypeError(f"{key} must be list if name is list")
-                    if len(name) != len(val):
-                        raise ValueError(f"{key} must have same length as name")
+        self.attr_name: str | None = None
+        """Python identifier used for dot access, if declared in a class."""
+        self.annotation: str = "Any"
+        """Element type rendered for stub generation."""
+        self._validate_column_shape(name, unit, dtypes, chunks, default)
 
         # set functions
         self.setter = setter
@@ -243,12 +243,14 @@ class Parameter:
         self.trigger_kwargs: dict[str, Any] | None = trigger_kwargs
         # set identifiers
         self.unit: str | list[str] = self.verify(unit, str)
-        self.name: str | list[str] = self.verify(name, str)
+        self.name: str | list[str] = "" if name is None else self.verify(name, str)
         self.label: str
         if label:
             self.label = self.make_command_line_compatible(label)
-        else:
+        elif self.name:
             self.label = self.make_command_line_compatible(self.name)
+        else:
+            self.label = ""
         self.dtypes: str | list[str] | None
         if dtypes is None:
             # initialize dtypes to default value if unspecified
@@ -259,44 +261,116 @@ class Parameter:
         else:
             self.dtypes = self.verify(dtypes, str)
         # generate defaults or set to None
-        self.default: float | list[float] | None
-        if default is not None:
-            # make sure default are all floats or raise error
-            self.default = self.verify(default, (int, float))
-        else:
-            self.default = default
-        # generate or set chunks
+        self.default: float | list[float] | None = (
+            self.verify(default, (int, float)) if default is not None else default
+        )
+        self.chunks = self._normalize_chunks(chunks, name)
+
+    @staticmethod
+    def _validate_column_shape(
+        name: str | list[str] | None,
+        unit: str | list[str],
+        dtypes: str | list[str] | None,
+        chunks: int | list[int] | None,
+        default: float | list[float] | None,
+    ) -> None:
+        """Validate multi-column parameter inputs."""
+        if not any(isinstance(value, (list, tuple)) for value in (name, unit)):
+            return
+        if not all(isinstance(value, (list, tuple)) for value in (name, unit)):
+            raise TypeError(
+                "Name, unit must be of the same type"
+                " together with dtypes "
+                "(i.e. all list or all string, "
+                "dtypes can also be None)"
+            )
+        if dtypes is not None and not isinstance(dtypes, (list, type)):
+            raise TypeError(
+                "Name, unit must be of the same type"
+                " together with dtypes "
+                "(i.e. all list or all string, "
+                "dtypes can also be None)"
+            )
+        columns = cast("list[str]", name)
+        units = cast("list[str]", unit)
+        if len(columns) != len(units):
+            raise ValueError("Name and unit have unequal length")
+        if dtypes is not None and len(columns) != len(dtypes):
+            raise ValueError("Name and dtypes have unequal length")
+        for value, key in zip([chunks, default], ["chunks", "default"]):
+            if value is None:
+                continue
+            if not isinstance(value, (list, tuple)):
+                raise TypeError(f"{key} must be list if name is list")
+            if len(columns) != len(value):
+                raise ValueError(f"{key} must have same length as name")
+
+    def _normalize_chunks(
+        self, chunks: int | list[int] | None, name: str | list[str] | None
+    ) -> int | list[int]:
+        """Normalize chunks to one value per column."""
         if chunks is None:
             if isinstance(name, (list, tuple)):
-                self.chunks = [1 for i in name]
-            else:
-                self.chunks = 1
-        else:
-            # make sure chunks are all int or raise error
-            if isinstance(name, (list, tuple)):
-                # if multiple columns are present, check each set of chunks
-                # individually. Required as verify has depth limit of 1, so
-                # cannot work with nested lists as required for multi
-                # dimensional chunked columns
-                self.chunks = []
-                if isinstance(chunks, list):
-                    for chunk in chunks:
-                        self.chunks.append(self.verify(chunk, int))
-                else:
-                    raise TypeError(
-                        f"Invalid type, expected list for chunks, but received {chunks}."
-                    )
-            else:
-                self.chunks = self.verify(chunks, int)
+                return [1 for _ in name]
+            return 1
+        if isinstance(name, (list, tuple)):
+            if isinstance(chunks, list):
+                return [self.verify(chunk, int) for chunk in chunks]
+            raise TypeError(f"Invalid type, expected list for chunks, but received {chunks}.")
+        return self.verify(chunks, int)
+
+    def __set_name__(self, owner: type, name: str) -> None:
+        """Record the class-variable name and use it as the column name."""
+        self.attr_name = name
+        if not self.name:
+            self.name = name
+            if not self.label:
+                self.label = self.make_command_line_compatible(name)
+
+    @property
+    def settable(self) -> bool:
+        """Return whether the parameter has a setter."""
+        return self.setter is not None
+
+    def _index_on(self, instance: System) -> int:
+        """Return the index of this parameter on a system instance."""
+        for index, parameter in enumerate(instance.parameters):
+            if parameter is self:
+                return index
+        for index, parameter in enumerate(instance.parameters):
+            if parameter.attr_name is not None and parameter.attr_name == self.attr_name:
+                return index
+        raise RuntimeError(
+            f"Parameter '{self.attr_name or self.name}' is not registered on "
+            f"{instance.__class__.__name__}"
+        )
+
+    def __get__(self, instance: System | None, owner: type | None = None) -> _ValueT:
+        """Read the parameter from the device associated with the instance."""
+        if instance is None:
+            return cast(_ValueT, self)
+        if not instance.opened:
+            name = self.attr_name or self.name
+            raise RuntimeError(
+                f"Parameter '{name}' can only be read while the system is open; "
+                "call System.set() or measure_system() first."
+            )
+        return cast(_ValueT, instance.read_value(self._index_on(instance)))
 
     def __lt__(self, other: object) -> bool:
         """Define comparison function for sorting."""
-        return bool(isinstance(other, Parameter) and "timeUTC" in other.name)
+        return bool(
+            isinstance(other, _ParameterBase)
+            and other.name is not None
+            and "timeUTC" in other.name
+        )
 
     def __eq__(self, other: object) -> bool:
         """Define equivalence of parameters."""
         return bool(
-            isinstance(other, Parameter) and self.name == other.name and self.unit == other.unit
+            isinstance(other, _ParameterBase)
+            and self.name == other.name
+            and self.unit == other.unit
         )
 
     @staticmethod
@@ -366,6 +440,498 @@ class Parameter:
         raise TypeError(f"Invalid type, expected {cast}")
 
 
+class Parameter(_ParameterBase[_ValueT]):
+    """Declare a settable measurement parameter.
+
+    Use the descriptor as a class variable of a system to make the
+    parameter accessible as `system.MySystem.name` in matrix-script.
+    The attribute name is the column name unless `name=` is supplied.
+
+    Raises
+    ------
+    AttributeError
+        If the parameter has no setter.
+    """
+
+    def __set__(self, instance: System, value: _ValueT) -> None:
+        """Set the parameter through the device associated with the instance."""
+        if self.setter is None:
+            raise AttributeError(f"Parameter '{self.attr_name or self.name}' is read-only.")
+        result = instance.set_value(self._index_on(instance), cast(Any, value))
+        observer = type(self).set_observer
+        if observer is not None:
+            observer(instance, self, result)
+
+
+class ReadOnlyParameter(_ParameterBase[_ValueT]):
+    """Declare a parameter that scripts may read but not set.
+
+    Accepts the constructor arguments of `Parameter`; assignment from
+    a script raises `AttributeError`.
+    """
+
+    @property
+    def settable(self) -> bool:
+        """Return False; read-only parameters never have a setter."""
+        return False
+
+    def __set__(self, instance: System, value: Never) -> None:
+        """Reject assignment of a read-only parameter."""
+        raise AttributeError(f"Parameter '{self.attr_name or self.name}' is read-only.")
+
+
+def _render_annotation(annotation: Any) -> str | None:
+    """Render a supported annotation for stub generation, else None."""
+    if annotation is type(None):
+        return "None"
+    origin = get_origin(annotation)
+    if origin is None:
+        if isinstance(annotation, type) and annotation.__module__ == "builtins":
+            return annotation.__name__
+        return None
+    args = get_args(annotation)
+    if origin is Union or origin is types.UnionType:
+        rendered = [_render_annotation(arg) for arg in args]
+        if any(item is None for item in rendered):
+            return None
+        return " | ".join(cast(str, item) for item in rendered)
+    name = getattr(origin, "__name__", None)
+    if name not in {"dict", "frozenset", "list", "set", "tuple"}:
+        return None
+    trailing = bool(args) and args[-1] is Ellipsis
+    rendered_args = [_render_annotation(arg) for arg in args if arg is not Ellipsis]
+    if not rendered_args or any(item is None for item in rendered_args):
+        return None
+    text = ", ".join(cast(str, item) for item in rendered_args)
+    if trailing:
+        text += ", ..."
+    return f"{name}[{text}]"
+
+
+def _infer_parameter_annotation(parameter: _ParameterBase) -> str:
+    """Infer the element type from the declared columns or default."""
+    if isinstance(parameter.name, (list, tuple)):
+        return "list[float]"
+    default = parameter.default
+    if isinstance(default, bool):
+        return "bool"
+    if isinstance(default, (int, float)):
+        return "float"
+    if isinstance(default, str):
+        return "str"
+    if isinstance(default, (list, tuple)):
+        return "list[float]"
+    return "Any"
+
+
+def _annotation_globals(cls: type) -> dict[str, Any] | None:
+    """Return globals for evaluating postponed class annotations."""
+    module = sys.modules.get(cls.__module__)
+    if module is not None:
+        return vars(module)
+    for base in cls.__mro__:
+        for value in vars(base).values():
+            if isinstance(value, types.FunctionType):
+                return value.__globals__
+    return None
+
+
+def _class_annotations(cls: type) -> dict[str, Any]:
+    """Return evaluated class annotations, or an empty mapping."""
+    annotations: dict[str, Any] = {}
+    globalns = _annotation_globals(cls)
+    try:
+        if globalns is None:
+            annotations = inspect.get_annotations(cls, eval_str=True)
+        else:
+            annotations = inspect.get_annotations(cls, eval_str=True, globals=globalns)
+    except Exception:
+        logger.debug("Could not evaluate annotations of %s", cls, exc_info=True)
+    return annotations
+
+
+def _parameter_element_type(annotation: Any) -> Any | None:
+    """Return the element type of a Parameter annotation, else None."""
+    origin = get_origin(annotation)
+    if not (isinstance(origin, type) and issubclass(origin, _ParameterBase)):
+        return None
+    args = get_args(annotation)
+    return args[0] if args else None
+
+
+def _declared_parameter_annotation(cls: type, parameter: _ParameterBase) -> str:
+    """Return the rendered element type declared for one parameter."""
+    annotation = None
+    if parameter.attr_name:
+        annotation = _parameter_element_type(_class_annotations(cls).get(parameter.attr_name))
+    if annotation is None:
+        annotation = _parameter_element_type(getattr(parameter, "__orig_class__", None))
+    rendered = _render_annotation(annotation)
+    return rendered if rendered is not None else _infer_parameter_annotation(parameter)
+
+
+class ConfigRef:
+    """Reference a configuration value resolved during `System.set()`.
+
+    Use it as a device constructor argument or keyword value to read
+    `system.config.<key>` after configuration loading.
+
+    Parameters
+    ----------
+    key : str
+        Configuration attribute read from `system.config`.
+
+    Raises
+    ------
+    TypeError
+        If `key` is not a string.
+    """
+
+    def __init__(self, key: str) -> None:
+        if not isinstance(key, str):
+            raise TypeError(f"ConfigRef key must be a string, not {type(key).__name__}")
+        self.key = key
+
+    def __repr__(self) -> str:
+        """Return the declarative constructor spelling."""
+        return f"ConfigRef({self.key!r})"
+
+
+class DeviceRef:
+    """Reference an attribute of an earlier device during `System.set()`.
+
+    Use it as a device constructor argument or keyword value to read
+    an attribute of a driver initialized earlier in the same call.
+
+    Parameters
+    ----------
+    device_name : str
+        Declared device key initialized earlier in the same call.
+    attr : str
+        Attribute read from that device's live handle.
+
+    Raises
+    ------
+    TypeError
+        If `device_name` or `attr` is not a string.
+    """
+
+    def __init__(self, device_name: str, attr: str) -> None:
+        if not isinstance(device_name, str) or not isinstance(attr, str):
+            raise TypeError("DeviceRef device name and attribute must be strings")
+        self.device_name = device_name
+        self.attr = attr
+
+    def __repr__(self) -> str:
+        """Return the declarative constructor spelling."""
+        return f"DeviceRef({self.device_name!r}, {self.attr!r})"
+
+
+class Device(Generic[T]):
+    """Declare a driver as a read-only system class variable.
+
+    The generic argument is the live driver instance type. The
+    declaration records the legacy `[class, args, kwargs]` construction
+    entry; `System.set()` resolves it and constructs the driver later.
+
+    Parameters
+    ----------
+    device_class : type
+        Driver class constructed by `System.set()`.
+    args : tuple, list, or callable, optional
+        Positional constructor arguments, optionally resolved from a
+        `System` instance.
+    kwargs : dict or callable, optional
+        Keyword constructor arguments, optionally resolved from a
+        `System` instance.
+    config_params : dict, optional
+        Configuration keys stored in `system.system_config_params`.
+    name : str, optional
+        Device key; defaults to the class-variable name.
+
+    Raises
+    ------
+    TypeError
+        If `device_class` is not callable, `args` is not a tuple, list,
+        or callable, or `kwargs` or `config_params` has a wrong type.
+    ValueError
+        If `name` is not a valid Python identifier.
+    """
+
+    def __init__(
+        self,
+        device_class: type[T],
+        args: (
+            tuple[Any, ...] | list[Any] | Callable[[System], tuple[Any, ...] | list[Any]] | None
+        ) = None,
+        kwargs: dict[str, Any] | Callable[[System], dict[str, Any]] | None = None,
+        config_params: dict[str, Any] | None = None,
+        name: str | None = None,
+    ) -> None:
+        if not callable(device_class):
+            raise TypeError(f"Device driver must be callable, got {type(device_class).__name__}")
+        if args is not None and not isinstance(args, (tuple, list)) and not callable(args):
+            raise TypeError("Device args must be a tuple, list, or callable")
+        if kwargs is not None and not isinstance(kwargs, dict) and not callable(kwargs):
+            raise TypeError("Device kwargs must be a dict or callable")
+        if config_params is not None and not isinstance(config_params, dict):
+            raise TypeError("Device config_params must be a dict")
+        if name is not None and (
+            not isinstance(name, str) or not name.isidentifier() or keyword.iskeyword(name)
+        ):
+            raise ValueError(f"Device name {name!r} is not a valid Python identifier")
+        self.device_class = device_class
+        self.args = args
+        self.kwargs = kwargs
+        self.config_params = config_params
+        self.name = name
+        self.attr_name: str | None = None
+
+    def __set_name__(self, owner: type, name: str) -> None:
+        """Record the declaring attribute name and default the device key."""
+        self.attr_name = name
+        if self.name is None:
+            self.name = name
+
+    @overload
+    def __get__(self, instance: None, owner: type[System] | None = None) -> Device[T]: ...
+
+    @overload
+    def __get__(self, instance: System, owner: type[System] | None = None) -> T: ...
+
+    def __get__(self, instance: System | None, owner: type[System] | None = None) -> Device[T] | T:
+        """Return the live handle while open, or the descriptor on the class."""
+        if instance is None:
+            return self
+        name = self.name or self.attr_name or "<device>"
+        if not instance.opened:
+            raise RuntimeError(
+                f"Device '{name}' is only available while the system is open; "
+                "call System.set() or measure_system() first."
+            )
+        entry = instance.devs.get(name)
+        if type(entry) is list:
+            raise RuntimeError(
+                f"Device '{name}' has not been initialized; call System.set() first."
+            )
+        if entry is None:
+            raise RuntimeError(f"Device '{name}' is not registered on {type(instance).__name__}.")
+        return cast(T, entry)
+
+    def __set__(self, instance: System, value: T) -> None:
+        """Reject assignment; devices change only through the lifecycle."""
+        name = self.name or self.attr_name or "<device>"
+        raise AttributeError(f"Device '{name}' cannot be assigned; it is opened by System.set().")
+
+
+def _simple_name(name: Any) -> TypeGuard[str]:
+    """Return whether a name is usable as an identifier."""
+    return isinstance(name, str) and name.isidentifier() and not keyword.iskeyword(name)
+
+
+def _render_device_callable(value: Callable[..., Any]) -> str:
+    """Render a callable without exposing its memory address."""
+    module = getattr(value, "__module__", None)
+    qualname = getattr(value, "__qualname__", None)
+    if (
+        isinstance(module, str)
+        and isinstance(qualname, str)
+        and "<" not in qualname
+        and "<" not in module
+    ):
+        return f"{module}.{qualname}"
+    return "<computed>"
+
+
+def _render_device_value(value: Any, seen: set[int] | None = None) -> str:
+    """Render a device constructor value without calling or inspecting it."""
+    if isinstance(value, (ConfigRef, DeviceRef)):
+        return repr(value)
+    if value is None or type(value) in {bool, int, float, complex, str, bytes}:
+        return repr(value)
+    if type(value) in {list, tuple, set, frozenset, dict}:
+        return _render_device_container(value, seen)
+    if callable(value):
+        return _render_device_callable(value)
+    return "<object>"
+
+
+def _render_device_container(value: Any, seen: set[int] | None) -> str:
+    """Render a device constructor container, guarding against cycles."""
+    seen = set() if seen is None else seen
+    if id(value) in seen:
+        return "<object>"
+    seen.add(id(value))
+    if type(value) is dict:
+        items = ", ".join(
+            f"{_render_device_value(key, seen)}: {_render_device_value(item, seen)}"
+            for key, item in value.items()
+        )
+        return "{" + items + "}"
+    if type(value) is list:
+        opening, closing = "[", "]"
+    elif type(value) is tuple:
+        opening, closing = "(", ")"
+    else:
+        opening, closing = "{", "}"
+    items = ", ".join(_render_device_value(item, seen) for item in value)
+    if type(value) is tuple and len(value) == 1:
+        items += ","
+    rendered = f"{opening}{items}{closing}"
+    if type(value) is frozenset:
+        return f"frozenset({rendered})"
+    return rendered
+
+
+def _device_element_type(annotation: Any) -> Any | None:
+    """Return the instance type of a Device annotation, else None."""
+    origin = get_origin(annotation)
+    if not (isinstance(origin, type) and issubclass(origin, Device)):
+        return None
+    args = get_args(annotation)
+    return args[0] if args else None
+
+
+def _declared_device_annotation(cls: type, device: Device[Any]) -> str:
+    """Return the rendered instance type declared for one device."""
+    annotation = None
+    if device.attr_name:
+        for base in cls.__mro__:
+            annotation = _device_element_type(_class_annotations(base).get(device.attr_name))
+            if annotation is not None:
+                break
+    if annotation is None:
+        annotation = _device_element_type(getattr(device, "__orig_class__", None))
+    if annotation is None:
+        annotation = _device_annotation_fallback(cls, device)
+    if annotation is None or annotation is Any:
+        return "Any"
+    rendered = _render_annotation(annotation)
+    if rendered is not None:
+        return rendered
+    name = getattr(annotation, "__name__", None)
+    return name if _simple_name(name) else "Any"
+
+
+def _device_annotation_fallback(cls: type, device: Device[Any]) -> Any | None:
+    """Evaluate a postponed device annotation without its source module."""
+    if not device.attr_name:
+        return None
+    raw = None
+    for base in cls.__mro__:
+        raw = vars(base).get("__annotations__", {}).get(device.attr_name)
+        if raw is not None:
+            break
+    if raw is None:
+        return None
+    if not isinstance(raw, str):
+        return _device_element_type(raw)
+    namespace = dict(_annotation_globals(cls) or {})
+    localns = {"Device": Device}
+    driver_name = getattr(device.device_class, "__name__", None)
+    if _simple_name(driver_name):
+        localns[driver_name] = device.device_class
+    try:
+        return _device_element_type(eval(raw, namespace, localns))
+    except (NameError, SyntaxError, TypeError, AttributeError):
+        match = re.fullmatch(r"\s*Device\s*\[\s*[A-Za-z_]\w*\s*\]\s*", raw)
+        return device.device_class if match else None
+
+
+def _driver_binding(device_class: Any, system_module: str) -> tuple[str | None, str | None]:
+    """Return an importable module and binding for a driver class."""
+    module_name = getattr(device_class, "__module__", None)
+    qualname = getattr(device_class, "__qualname__", None)
+    if not isinstance(module_name, str):
+        return None, None
+    if module_name in {"__main__", "dummyname"} or module_name == system_module:
+        return None, None
+    parts = module_name.split(".")
+    if not all(_simple_name(part) for part in parts):
+        return None, None
+    return _find_driver_import(device_class, qualname, parts, system_module)
+
+
+def _find_driver_import(
+    device_class: Any, qualname: Any, parts: list[str], system_module: str
+) -> tuple[str | None, str | None]:
+    """Find the shortest loaded module that binds a driver class."""
+    for index in range(1, len(parts) + 1):
+        candidate = ".".join(parts[:index])
+        if candidate == system_module:
+            continue
+        module = sys.modules.get(candidate)
+        if module is None:
+            continue
+        binding = _module_driver_binding(module, device_class, qualname)
+        if binding is not None:
+            return candidate, binding
+    return None, None
+
+
+def _module_driver_binding(
+    module: types.ModuleType, device_class: Any, qualname: Any
+) -> str | None:
+    """Return the name a module binds a driver class under, if any."""
+    if _simple_name(qualname) and getattr(module, qualname, None) is device_class:
+        return qualname
+    for name, value in vars(module).items():
+        if value is device_class and _simple_name(name):
+            return name
+    return None
+
+
+def _render_device_description(device_class: Any, entry: list[Any]) -> str:
+    """Render a device description without resolving its constructor."""
+    class_name = getattr(device_class, "__name__", "<object>")
+    args = f", args={_render_device_value(entry[1])}" if len(entry) > 1 and entry[1] else ""
+    kwargs = f", kwargs={_render_device_value(entry[2])}" if len(entry) > 2 and entry[2] else ""
+    return f"Device of class {class_name}{args}{kwargs}"
+
+
+def _collect_declared_parameters(
+    cls: type[System],
+) -> tuple[Parameter | ReadOnlyParameter, ...]:
+    """Collect parameter descriptors across the MRO in class-body order."""
+    declared: dict[str, Parameter | ReadOnlyParameter] = {}
+    for base in reversed(cls.__mro__):
+        for name, value in vars(base).items():
+            if isinstance(value, (Parameter, ReadOnlyParameter)):
+                if value.attr_name is not None:
+                    declared[value.attr_name] = value
+            elif name in declared:
+                del declared[name]
+    own_names = {
+        name
+        for name, value in vars(cls).items()
+        if isinstance(value, (Parameter, ReadOnlyParameter))
+    }
+    for parameter in declared.values():
+        if parameter.attr_name in own_names:
+            parameter.annotation = _declared_parameter_annotation(cls, parameter)
+    return tuple(declared.values())
+
+
+def _collect_declared_devices(cls: type[System]) -> tuple[Device[Any], ...]:
+    """Collect device descriptors across the MRO in class-body order."""
+    declared: dict[str, Device[Any]] = {}
+    for base in reversed(cls.__mro__):
+        for name, value in vars(base).items():
+            if isinstance(value, Device):
+                declared[value.attr_name or name] = value
+            elif name in declared:
+                del declared[name]
+    keys: dict[str, str] = {}
+    for attr_name, device in declared.items():
+        key = device.name or attr_name
+        if key in keys:
+            raise ValueError(
+                f"Device key '{key}' is declared by both '{keys[key]}' and '{attr_name}'"
+            )
+        keys[key] = attr_name
+    return tuple(declared.values())
+
+
 class System:
     """
     Define a measurement setup/system.
@@ -416,6 +982,22 @@ class System:
     """Whether grab_information() skips the system's own custom
     attributes (set by wrapper systems such as MergedSystem)."""
 
+    _declared_parameters: ClassVar[tuple[Parameter | ReadOnlyParameter, ...]] = ()
+    """Parameters declared as class variables, in definition order."""
+
+    _declared_devices: ClassVar[tuple[Device[Any], ...]] = ()
+    """Device declarations collected across the class hierarchy."""
+
+    def __init_subclass__(cls, **kwargs: Any) -> None:
+        """Collect the parameters and devices declared as class variables."""
+        super().__init_subclass__(**kwargs)
+        cls._declared_parameters = _collect_declared_parameters(cls)
+        cls._declared_devices = _collect_declared_devices(cls)
+
+    def _initial_parameters(self) -> list[Parameter | ReadOnlyParameter]:
+        """Return the parameters declared on the class hierarchy."""
+        return list(type(self)._declared_parameters)
+
     def __init__(self, name=None):
         """
         Initialize the System.
@@ -436,11 +1018,12 @@ class System:
         self.merged_system: System | None = None
         self._reporter: Callable[[MeasurementData], None] | None = None
         # initialize lists for later use
-        self.parameters: list[Parameter] = []
+        self.parameters: list[Parameter | ReadOnlyParameter] = self._initial_parameters()
 
         # initialize devices dict
         self.devs = {}
         self._devs_init = {}  # variable holding dev init info for reopeneing
+        self._device_descriptors: dict[str, Device[Any]] = {}
         self.query_dict = {}  # store device information query
 
         # Allow warnings
@@ -449,6 +1032,7 @@ class System:
         # initialize flag to check whether system has been set
         self.opened = False
         self.system_config_params = {}
+        self._register_declared_devices()
 
         # initialize HDF5 flag
         self._hdf5: bool = False
@@ -588,7 +1172,8 @@ class System:
     def accessor_name(self) -> str:
         """Return the attribute name used to expose this subsystem after merging."""
         if self.stateful and self.state is not None:
-            return f"{self.__class__.__name__}_{self.state}"
+            family = type(self).family_class() if isinstance(self, StatefulSystem) else type(self)
+            return f"{family.__name__}_{self.state}"
         if self.name is not None and self.name.isidentifier() and not keyword.iskeyword(self.name):
             return self.name
         return self.__class__.__name__
@@ -734,7 +1319,7 @@ class System:
                 return Success((module_from_path(normfilename), normfilename))
             except PermissionError:
                 return Error("System file is not readable.")
-            except ImportError as error:
+            except (ImportError, TypeError, ValueError) as error:
                 return Error(f"{type(error).__name__}: {error}")
 
         if normfilename.suffix == ".py":
@@ -758,7 +1343,7 @@ class System:
             except ModuleNotFoundError as error:
                 if error.name != name:
                     return Error(f"{type(error).__name__}: {error}")
-            except ImportError as error:
+            except (ImportError, TypeError, ValueError) as error:
                 return Error(f"{type(error).__name__}: {error}")
         return Error(f"Could neither import '{normfilestr}' nor 'matr1x.systems.{normfilestr}'")
 
@@ -781,6 +1366,8 @@ class System:
         else:
             # Imported base classes do not qualify: the system file itself
             # must define the single concrete class that Matrix instantiates.
+            # State implementations are selected by their family class, so
+            # only the family is considered the module entry point.
             system_classes = {
                 value
                 for value in vars(module).values()
@@ -788,6 +1375,10 @@ class System:
                 and value is not System
                 and issubclass(value, System)
                 and value.__module__ == module.__name__
+                and not (
+                    issubclass(value, StatefulSystem)
+                    and value.__dict__.get("_state_name") is not None
+                )
             }
             if not system_classes:
                 return Error(
@@ -829,6 +1420,7 @@ class System:
         if stateful:
             try:
                 states, groups = system_class.state_declaration()
+                system_class.validate_state_classes()
             except (TypeError, ValueError) as error:
                 return Error(f"Stateful system '{reference.source}' is invalid: {error}")
         return Success(
@@ -919,6 +1511,11 @@ class System:
         else:
             self.dcdata["format"] = "text/plain; charset=UTF-8"
 
+    @deprecated(
+        "System.add_param() is deprecated since 8.7.0; declare the parameter "
+        "as a class variable instead. It will be removed in 9.0.0.",
+        category=None,
+    )
     def add_param(
         self,
         name: str | list[str],
@@ -936,7 +1533,17 @@ class System:
         trigger_args: tuple[Any] | list[Any] | None = None,
         trigger_kwargs: dict[str, Any] | None = None,
     ):
-        """Add a `Parameter` to the list of parameters."""
+        """Append a legacy parameter to the system.
+
+        Prefer declaring parameters as class variables, e.g.
+        `dev_p2: Parameter[float] = Parameter(...)`, which also enables
+        dot access in matrix-script. This method remains for parameters
+        without a class variable and for compatibility.
+
+        Notes
+        -----
+        Deprecated in 8.7.0; declare the parameter as a class variable.
+        """
         self.parameters.append(
             Parameter(
                 name,
@@ -956,6 +1563,11 @@ class System:
             )
         )
 
+    @deprecated(
+        "System.add_dev() is deprecated since 8.7.0; declare the device "
+        "as a class variable instead. It will be removed in 9.0.0.",
+        category=None,
+    )
     def add_dev(self, name, descriptor, args=None, kwargs=None, config_params=None):
         """
         Add a device to the device dictionary.
@@ -973,7 +1585,13 @@ class System:
         config_params : dict, optional
             Dictionary with query configuration, see query
             function for details.
+
+        Notes
+        -----
+        Deprecated in 8.7.0; declare the device as a class variable.
         """
+        if name in self.devs:
+            raise ValueError(f"Device '{name}' is already registered")
         if args is not None and kwargs is not None:
             entry = [descriptor, args, kwargs]
         elif kwargs is not None:
@@ -1563,7 +2181,7 @@ class System:
         """
         Handle device opening/initialization.
 
-        For format of devs refer to `add_dev`
+        For the device declaration format refer to `Device`.
 
         Parameters
         ----------
@@ -1575,28 +2193,105 @@ class System:
         for key, dev in self.devs.items():
             if isinstance(dev, list) is True:
                 try:
-                    # initializing an instance of class dev[0] with args dev[1]
-                    # and optionally kwargs in dev[2]
-                    cls, devargs = dev[:2]
-                    devkwargs = dev[2] if len(dev) > 2 else {}
-                    if len(devargs) > 1 and "sharedwith" in devargs[0]:
-                        # need to get connection from other device
-                        devargs = list(devargs)
-                        otherdev = devargs[0].split("::")[1]
-                        devargs[0] = self.devs[otherdev].connection
-                        # also reuse mutex lock from other device
-                        if "sharedlock" not in devkwargs:
-                            devkwargs["sharedlock"] = self.devs[otherdev].sharedlock
-                    self.devs[key] = cls(*devargs, **devkwargs)
+                    self.devs[key] = self._build_device(key, dev)
                 except Exception:
                     # print device identifier upon any exception
                     print(f"Exception occured when initializing device {key}")  # noqa: T201
                     raise
-            else:
-                # device was already initialized prior the set call.
-                # do not try to reinitialize or something is amiss.
-                pass
         self.opened = True
+
+    def _build_device(self, key: str, entry: list[Any]) -> Any:
+        """Resolve one declaration entry and construct its driver."""
+        cls = entry[0]
+        devargs = self._resolve_device_args(key, entry[1] if len(entry) > 1 else ())
+        devkwargs = self._resolve_device_kwargs(key, entry[2] if len(entry) > 2 else {})
+        devargs, devkwargs = self._share_connection(devargs, devkwargs)
+        return cls(*devargs, **devkwargs)
+
+    def _share_connection(self, devargs: Any, devkwargs: Any) -> tuple[Any, Any]:
+        """Replace shared-bus arguments with an earlier device's handles."""
+        if not (len(devargs) > 1 and isinstance(devargs[0], str) and "sharedwith" in devargs[0]):
+            return devargs, devkwargs
+        devargs = list(devargs)
+        otherdev = devargs[0].split("::")[1]
+        devargs[0] = self.devs[otherdev].connection
+        if "sharedlock" not in devkwargs:
+            devkwargs["sharedlock"] = self.devs[otherdev].sharedlock
+        return devargs, devkwargs
+
+    def _register_declared_devices(self) -> None:
+        """Seed the device dictionaries from class-level declarations."""
+        for device in type(self)._declared_devices:
+            if device.name is None:
+                continue
+            entry = [
+                device.device_class,
+                () if device.args is None else device.args,
+                {} if device.kwargs is None else device.kwargs,
+            ]
+            self.devs[device.name] = entry
+            self._devs_init[device.name] = entry
+            self._device_descriptors[device.name] = device
+            if device.config_params is not None:
+                self.system_config_params[device.name] = device.config_params
+
+    def _resolve_device_reference(self, key: str, value: Any) -> Any:
+        """Resolve one declarative reference for a device constructor."""
+        if isinstance(value, ConfigRef):
+            try:
+                return getattr(self.config, value.key)
+            except AttributeError as error:
+                raise ValueError(
+                    f"Device '{key}' references missing configuration key {value.key!r}"
+                ) from error
+        if isinstance(value, DeviceRef):
+            if value.device_name not in self.devs:
+                raise ValueError(
+                    f"Device '{key}' references device {value.device_name!r}, which "
+                    "is not declared; declare it before this device"
+                )
+            handle = self.devs[value.device_name]
+            if type(handle) is list:
+                raise ValueError(
+                    f"Device '{key}' references device {value.device_name!r}, which "
+                    "is not initialized yet; declare it before this device"
+                )
+            try:
+                return getattr(handle, value.attr)
+            except AttributeError as error:
+                raise ValueError(
+                    f"Device '{key}' references missing attribute {value.attr!r} on "
+                    f"device {value.device_name!r}"
+                ) from error
+        return value
+
+    def _resolve_device_args(self, key: str, args: Any) -> Any:
+        """Resolve a stored device-argument record before construction."""
+        if callable(args):
+            resolved = args(self)
+            if not isinstance(resolved, (tuple, list)):
+                raise TypeError(
+                    f"args callable for device '{key}' must return a tuple or list, "
+                    f"got {type(resolved).__name__}"
+                )
+            return resolved
+        if isinstance(args, tuple):
+            return tuple(self._resolve_device_reference(key, value) for value in args)
+        if isinstance(args, list):
+            return [self._resolve_device_reference(key, value) for value in args]
+        return args
+
+    def _resolve_device_kwargs(self, key: str, kwargs: Any) -> Any:
+        """Resolve a stored device-keyword record before construction."""
+        if callable(kwargs):
+            resolved = kwargs(self)
+            if not isinstance(resolved, dict):
+                raise TypeError(
+                    f"kwargs callable for device '{key}' must return a dict, "
+                    f"got {type(resolved).__name__}"
+                )
+            return resolved
+        return {name: self._resolve_device_reference(key, value) for name, value in kwargs.items()}
 
     def query(self) -> dict[str, dict[str, Any]]:
         """
@@ -1724,13 +2419,17 @@ class System:
         """Find additional system methods and variables."""
         methods: list[SystemMethod] = []
         variables: list[SystemVariable] = []
-        cls_name = self.__class__.__name__
-        parameter_methods = self._parameter_method_names()
+        cls_name = (
+            type(self).family_class().__name__
+            if isinstance(self, StatefulSystem)
+            else self.__class__.__name__
+        )
+        declared_members = self._declared_member_names()
         base_attrs = set(dir(System()))
         if self.stateful:
             base_attrs.update(dir(StatefulSystem))
         for key in dir(self):
-            if key in base_attrs or key.startswith("_") or key in parameter_methods:
+            if key in base_attrs or key.startswith("_") or key in declared_members:
                 continue
             method, variable = self._member_information(key, cls_name)
             if method is not None:
@@ -1739,14 +2438,21 @@ class System:
                 variables.append(variable)
         return methods, variables
 
-    def _parameter_method_names(self) -> builtins.set[str]:
-        """Return string-based parameter handlers excluded from system metadata."""
-        return {
+    def _declared_member_names(self) -> builtins.set[str]:
+        """Return declared names excluded from methods/variables discovery."""
+        names = {
+            parameter.attr_name for parameter in self.parameters if parameter.attr_name is not None
+        }
+        names.update(
             handler
             for parameter in self.parameters
             for handler in (parameter.setter, parameter.getter)
             if isinstance(handler, str)
-        }
+        )
+        names.update(
+            device.attr_name for device in type(self)._declared_devices if device.attr_name
+        )
+        return names
 
     def _member_information(
         self, key: str, prefix: str
@@ -1867,18 +2573,34 @@ class System:
         return info
 
     def _add_devices_to_information(self, info: dict[str, Any]) -> None:
-        """Serialize configured devices into system information."""
-        for name, entry in self.devs.items():
-            device_class = entry[0]
-            class_name = getattr(
-                device_class, "__name__", str(device_class).split()[0].strip("'<>")
+        """Serialize declared devices into system information."""
+        for name, entry in self._devs_init.items():
+            owner = self._device_owner(name)
+            descriptor = owner._device_descriptors.get(name)
+            device_class = descriptor.device_class if descriptor is not None else entry[0]
+            driver_module, driver_name = _driver_binding(device_class, type(owner).__module__)
+            annotation = (
+                _declared_device_annotation(type(owner), descriptor)
+                if descriptor is not None
+                else "Any"
             )
-            args = f", args={entry[1]!s}" if len(entry) > 1 and entry[1] else ""
-            kwargs = f", kwargs={entry[2]!s}" if len(entry) > 2 and entry[2] else ""
             info["devices"][name] = {
                 "name": name,
-                "description": f"Device of class {class_name}{args}{kwargs}",
+                "description": _render_device_description(device_class, entry),
+                "attr_name": descriptor.attr_name if descriptor is not None else None,
+                "accessor": owner.accessor_name,
+                "annotation": annotation,
+                "driver_module": driver_module,
+                "driver_name": driver_name,
             }
+
+    def _device_owner(self, name: str) -> System:
+        """Return the system whose declarations own one device."""
+        return self
+
+    def _parameter_accessor(self, index: int) -> str | None:
+        """Return the stub class that owns one parameter."""
+        return self.accessor_name
 
     def _add_parameters_to_information(self, info: dict[str, Any]) -> None:
         """Serialize parameters into system information."""
@@ -1893,7 +2615,10 @@ class System:
                 "name": name,
                 "unit": unit,
                 "index": index,
-                "settable": parameter.setter is not None,
+                "settable": parameter.settable,
+                "accessor": self._parameter_accessor(index),
+                "attr_name": parameter.attr_name,
+                "annotation": parameter.annotation,
             }
 
     def _add_config_to_information(self, info: dict[str, Any]) -> None:
@@ -2121,10 +2846,91 @@ class System:
 
 
 class StatefulSystem(System):
-    """Base class for systems constructed in one predefined state."""
+    """Base class for systems constructed in one predefined state.
+
+    Declare `states` and `state_exclusion_groups` on a subclass, then
+    derive one implementation class per state with the `state='...'`
+    class keyword.
+    """
 
     stateful: ClassVar[bool] = True
     _DEFAULT_STATE_GROUP: ClassVar[str] = "__default__"
+    _state_name: ClassVar[str | None] = None
+    _state_parent: ClassVar[type[StatefulSystem] | None] = None
+    _state_classes: ClassVar[dict[str, type[StatefulSystem]]] = {}
+
+    def __init_subclass__(cls, *, state: str | None = None, **kwargs: Any) -> None:
+        """Register concrete state implementations with their family."""
+        super().__init_subclass__(**kwargs)
+        if state is None:
+            cls._state_name = None
+            cls._state_parent = None
+            cls._state_classes = {}
+            return
+        if not isinstance(state, str):
+            raise TypeError(f"State implementation must declare a string state, got {state!r}")
+        family = next(
+            (
+                base
+                for base in cls.__mro__[1:]
+                if issubclass(base, StatefulSystem)
+                and base is not StatefulSystem
+                and base.__dict__.get("_state_name") is None
+            ),
+            None,
+        )
+        if family is None:
+            raise TypeError(
+                f"State implementation '{cls.__name__}' must subclass a stateful family"
+            )
+        states, _ = family.state_declaration()
+        if state not in states:
+            raise ValueError(
+                f"State implementation '{cls.__name__}' declares unknown state {state!r}"
+            )
+        if state in family._state_classes:
+            raise ValueError(f"Duplicate state implementation for {state!r}")
+        cls._state_name = state
+        cls._state_parent = family
+        family._state_classes[state] = cls
+
+    @classmethod
+    def family_class(cls) -> type[StatefulSystem]:
+        """Return the family class that owns this state implementation."""
+        return cls._state_parent or cls
+
+    @classmethod
+    def validate_state_classes(cls) -> None:
+        """Ensure every declared state has an implementation class."""
+        if not cls._state_classes:
+            return
+        states, _ = cls.state_declaration()
+        missing = [name for name in states if name not in cls._state_classes]
+        if missing:
+            names = ", ".join(missing)
+            raise ValueError(
+                f"Stateful system '{cls.family_class().__name__}' has no implementation "
+                f"for states: {names}"
+            )
+
+    @classmethod
+    def resolve_state_class(cls, state: str) -> type[StatefulSystem]:
+        """Return the implementation class for one declared state."""
+        states, _ = cls.state_declaration()
+        if state not in states:
+            choices = ", ".join(states)
+            raise ValueError(
+                f"Stateful system '{cls.family_class().__name__}' does not define state "
+                f"{state!r}; expected one of: {choices}"
+            )
+        cls.validate_state_classes()
+        return cls._state_classes.get(state, cls)
+
+    def __new__(cls, state: str) -> Any:
+        """Select the implementation class for the requested state."""
+        if cls.__dict__.get("_state_name") is not None:
+            return super().__new__(cls)
+        return object.__new__(cls.resolve_state_class(state))
 
     @classmethod
     def state_declaration(cls) -> tuple[tuple[str, ...], dict[str, str]]:
@@ -2158,6 +2964,11 @@ class StatefulSystem(System):
             raise ValueError(
                 f"Stateful system '{self.__class__.__name__}' does not define state "
                 f"{state!r}; expected one of: {choices}"
+            )
+        state_name = type(self).__dict__.get("_state_name")
+        if state_name is not None and state_name != state:
+            raise ValueError(
+                f"State implementation '{type(self).__name__}' does not match state {state!r}"
             )
         super().__init__()
         self._state = state

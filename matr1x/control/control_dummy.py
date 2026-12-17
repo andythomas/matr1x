@@ -141,7 +141,7 @@ class exampleDict(GuiDict):
         ),
     }
     S = System(name="dummy")
-    S.add_dev(
+    S.add_dev(  # ty: ignore[deprecated]
         "dummy",
         dummy,
         args=("TCPIP::localhost::10006::SOCKET",),
