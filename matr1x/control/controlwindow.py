@@ -62,7 +62,7 @@ from PySide6.QtWidgets import (
 
 import matr1x.core.config as core_config
 from matr1x.control.gui_dict import GuiDict, catchEmitError
-from matr1x.core import scpi_tcpserver, system
+from matr1x.core import deprecation, scpi_tcpserver, system
 from matr1x.core.commands import Command, Get
 from matr1x.core.pymeasure_threading_fix import apply_pymeasure_threading_fix
 from matr1x.core.util import StreamToLogger
@@ -70,11 +70,16 @@ from matr1x.gui.app import MApplication
 from matr1x.gui.helpers import get_matrix_icon, open_matrix_toml
 from matr1x.gui.logging import LoggingWindow
 from matr1x.gui.mixins import AutoSlot, LogWindowMixin
-from matr1x.gui.shared import Notifier, SaferQSettings, check_config
+from matr1x.gui.shared import Notifier, NotifierMessage, SaferQSettings, check_config
 
 apply_pymeasure_threading_fix()
 
 logger = logging.getLogger(__name__)
+
+_GUIDICT_INSTANCE_DEPRECATION = (
+    "Passing GuiDict instances to ControlWindow is deprecated and will be "
+    "removed in v9.0.0; pass the GuiDict class instead."
+)
 printlogger = logging.getLogger(__name__ + "_stdio")
 errorlogger = logging.getLogger(__name__ + "_stderr")
 logging_package = logging
@@ -271,10 +276,12 @@ class ControlWindow(LogWindowMixin, QMainWindow):
     ----------
     name : str
         Identifier string of the control GUI.
-    guidicts : GuiDict or GuiDict subclass, or a list or tuple of those
-        GuiDict object(s) which build the basis of the
-        controlGUI. Their Systems must have unique names that
-        are valid, non-keyword Python identifiers.
+    guidicts : GuiDict subclass, or a list or tuple of those, optional
+        GuiDict class(es) which build the basis of the control GUI.
+        Their Systems must have unique names that are valid,
+        non-keyword Python identifiers. Passing already-created
+        GuiDict instances is deprecated and will be removed in
+        v9.0.0.
     extra_cmds : dict, optional
         Dictionary of commands offered for the measurement
         system. Commands from the GuiDict object are merged
@@ -382,6 +389,9 @@ class ControlWindow(LogWindowMixin, QMainWindow):
         # connect signals so that at least one dock remains visible! (needs to be done after show!)
         for g in self.guidicts:
             g.dock.topLevelChanged.connect(self.needToAdjustSize)
+        if self._uses_guidict_instances:
+            logger.warning("%s %s", deprecation.deprecation_marker, _GUIDICT_INSTANCE_DEPRECATION)
+            self.ui.widgets.notifier.show_message(NotifierMessage(_GUIDICT_INSTANCE_DEPRECATION))
         # enable logging if requested by arguments
         self._run_log_on_start = False
         if logging:
@@ -426,8 +436,9 @@ class ControlWindow(LogWindowMixin, QMainWindow):
         """
         Normalize GuiDict inputs and attach them to this control window.
 
-        `guidicts` may contain already-created GuiDict instances
-        or GuiDict subclasses, which are instantiated here.
+        `guidicts` must contain GuiDict subclasses, which are
+        instantiated here. Already-created GuiDict instances remain
+        supported but are deprecated and will be removed in v9.0.0.
         Legacy plain dictionaries and non-var data entries are
         intentionally not converted anymore.
         """
@@ -439,6 +450,7 @@ class ControlWindow(LogWindowMixin, QMainWindow):
             raw_guidicts = [guidicts]
 
         self.guidicts = []
+        self._uses_guidict_instances = any(isinstance(item, GuiDict) for item in raw_guidicts)
         system_owners: dict[str, str] = {}
         for item in raw_guidicts:
             guidict = self._validate_guidict(item, system_owners)

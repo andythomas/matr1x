@@ -35,12 +35,12 @@ from email.mime.base import MIMEBase
 from email.mime.image import MIMEImage
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
+from email.utils import getaddresses
 from pathlib import Path
 from subprocess import PIPE, Popen
 from typing import TYPE_CHECKING, Any
 
 import numpy
-import psutil
 from numpy.typing import ArrayLike
 from PySide6.QtCore import QStandardPaths
 from PySide6.QtWidgets import QMessageBox, QWidget
@@ -169,6 +169,7 @@ def sendNotificationEmail(
     # a check for valid email adresses should be added here!
     if address == "":
         return
+    recipients = [mailbox for _, mailbox in getaddresses([address]) if mailbox]
     msg = MIMEMultipart()
     msg["To"] = address
     msg["Subject"] = subject
@@ -192,7 +193,7 @@ def sendNotificationEmail(
         ):
             with smtplib.SMTP_SSL(conf.smtp_server, conf.smtp_port, context=context) as server:
                 server.login(conf.smtp_user, conf.password)
-                server.send_message(msg, from_addr=conf.fromemail, to_addrs=address)
+                server.send_message(msg, from_addr=conf.fromemail, to_addrs=recipients)
         elif os.name == "posix":
             p = Popen(["sendmail", "-t"], stdin=PIPE)
             p.communicate(msg.as_bytes())
@@ -202,6 +203,29 @@ def sendNotificationEmail(
             logger.error("no email configuration found; see documentation on how to set it up")
     except Exception:
         logger.exception("Ignoring error during sending email")
+
+
+def _pid_alive(pid: int) -> bool:
+    """Check whether a process with the given PID exists."""
+    if pid <= 0:
+        return False
+    if sys.platform == "win32":
+        from ctypes import windll
+
+        PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+        handle = windll.kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
+        if handle == 0:
+            return False
+        windll.kernel32.CloseHandle(handle)
+        return True
+    try:
+        os.kill(pid, 0)  # signal 0 only checks for existence
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        # process exists but is owned by another user
+        return True
+    return True
 
 
 def control_main(
@@ -224,8 +248,10 @@ def control_main(
         Identifier string used as Window title and for the lock file.
     window_class : ControlWindow
         Class derived from QMainWindow to be used to construct the GUI.
-    guidicts : GuiDict, list or tuple of GuiDicts, optional
-        GuiDict class(es) with the definition of the GUI.
+    guidicts : GuiDict subclass, or a list or tuple of those, optional
+        GuiDict class(es) with the definition of the GUI. Passing
+        already-created GuiDict instances is deprecated and will be
+        removed in v9.0.0.
     extra_cmds : dict, optional
         Dictionary with commands for the measurement interface. While
         most commands will be connected with the GuiDicts, those which
@@ -265,8 +291,7 @@ def control_main(
             # check if process still running
             with lockfilename.open(encoding="utf-8") as lockf:
                 otherpid = int(lockf.read())
-            try:
-                psutil.Process(otherpid)
+            if _pid_alive(otherpid):
                 QMessageBox.critical(
                     QWidget(),
                     "Other instance running",
@@ -275,9 +300,6 @@ The control GUI can not start.
 Kill the other process ({otherpid}) before restarting.""",
                 )
                 sys.exit()
-            except psutil.NoSuchProcess:
-                # this is the normal behavior in this case -> move on.
-                pass
         # generate lockfile and write in the process ID
         with lockfilename.open("w", encoding="utf-8") as lockf:
             lockf.write(f"{os.getpid()}\n")

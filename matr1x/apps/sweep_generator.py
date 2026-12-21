@@ -111,6 +111,12 @@ if sys.platform == "win32":
 
 logger = logging.getLogger(__name__)
 
+_LEGACY_SWEEP_EXTENSION = re.compile(r"\.\d+t$")
+_LEGACY_SWEEP_WARNING = (
+    "Legacy numbered t-sweep files are deprecated and will be removed in v9.0.0; "
+    "save the sweep to convert it to .sw8."
+)
+
 
 def _linspace(start: float, stop: float, num: int) -> list[float]:
     """
@@ -436,26 +442,34 @@ class ColumnData(BaseModel):
         return Success(max(depths))
 
 
-class FocusInMixin:
-    """Add focusInEvent to QWidgets without it."""
+class CheckBoxFocus(QCheckBox):
+    """Reimplement CheckBox with focusInEvent."""
 
     focusIn = Signal()
 
     def focusInEvent(self, e: QFocusEvent) -> None:
-        super().focusInEvent(e)  # ty: ignore[unresolved-attribute]
+        super().focusInEvent(e)
         self.focusIn.emit()
 
 
-class CheckBoxFocus(FocusInMixin, QCheckBox):
-    """Reimplement CheckBox with focusInEvent."""
-
-
-class LineEditFocus(FocusInMixin, QLineEdit):
+class LineEditFocus(QLineEdit):
     """Reimplement LineEdit with focusInEvent."""
 
+    focusIn = Signal()
 
-class SpinBoxFocus(FocusInMixin, QSpinBox):
+    def focusInEvent(self, e: QFocusEvent) -> None:
+        super().focusInEvent(e)
+        self.focusIn.emit()
+
+
+class SpinBoxFocus(QSpinBox):
     """Reimplement QSpinBox with focusInEvent."""
+
+    focusIn = Signal()
+
+    def focusInEvent(self, e: QFocusEvent) -> None:
+        super().focusInEvent(e)
+        self.focusIn.emit()
 
 
 class QLabelWithColor(ThemeChangeMixin, QLabel):
@@ -1141,11 +1155,11 @@ class MainWindow(FileDropMixin, LogWindowMixin, MMainWindow):
 
     def is_valid_extension(self, file_path: Path) -> bool:
         """Return True if extension is valid."""
-        pattern = re.compile(r"\.\d+t$")
         # remove this method with next major update, i.e. Matrix v9
         # also simplifies FileDropMixin
         return bool(
-            pattern.search(str(file_path)) is not None or file_path.suffix == self.extension
+            _LEGACY_SWEEP_EXTENSION.search(str(file_path)) is not None
+            or file_path.suffix == self.extension
         )
 
     def reset_layout(self) -> None:
@@ -1600,6 +1614,12 @@ class MainWindow(FileDropMixin, LogWindowMixin, MMainWindow):
         filename : str
             Sweep file to open.
         """
+        if _LEGACY_SWEEP_EXTENSION.search(str(filename)):
+            logger.warning(_LEGACY_SWEEP_WARNING)
+            self.ui.widgets.notifier.show_message(
+                NotifierMessage(_LEGACY_SWEEP_WARNING, level=logging.INFO)
+            )
+
         params = {
             "# params : ": [],
             "# loop_over : ": [],

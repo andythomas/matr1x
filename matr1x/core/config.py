@@ -30,7 +30,7 @@ Key features:
 """
 
 import logging
-import sys
+import tomllib
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -45,11 +45,6 @@ from matr1x.core.util import (
     get_package_path,
     resolve_pkgroot_path,
 )
-
-if sys.version_info >= (3, 11):
-    import tomllib
-else:
-    import tomli as tomllib
 
 __all__ = [
     "config",
@@ -91,19 +86,6 @@ class _RemovedEntry:
 
 
 MIGRATIONS = [
-    _Migration(
-        old_path=("matr1x", "scripts", "matrix-script", "duplicate_output_to_logfile"),
-        new_path=("matr1x", "duplicate_output_to_logfile"),
-        warning="Please move all 'duplicate_output_to_logfile' entries "
-        "to [matr1x.duplicate_output_to_logfile]\n",
-    ),
-    _Migration(
-        old_path=("matr1x", "scripts", "matrix-script", "print_to_comment"),
-        new_path=("matr1x", "print_to_comment"),
-        warning="Please move all 'print_to_comment' entries to [matr1x.print_to_comment]\n",
-    ),
-    # The app section must be renamed before the key migrations above stop
-    # matching, so this entry stays after them.
     _Migration(
         old_path=("matr1x", "scripts"),
         new_path=("matr1x", "apps"),

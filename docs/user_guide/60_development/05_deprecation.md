@@ -4,6 +4,12 @@ Software packages evolve over time and our package is no exception.
 There will be APIs, configuratons and other things that will be deprecated in the future.
 In the next sections, we will explain the lifecycle.
 
+## Python Versions
+
+The currently supported Python versions are also supported by our
+software package. End of life Python versions are removed without
+further notice.
+
 ## The Deprecation Lifecycle
 
 When a feature is replaced, it progresses through three distinct phases across releases.
@@ -30,24 +36,51 @@ Please note that the notiications overwrite each other and inform the correspond
 
 ## Deprecated items
 
-| Item                                    | Deprecation | Removal |
-| :-------------------------------------- | :---------: | :-----: |
-| `duplicate_output_to_logfile` migration |    8.4.0    | >=8.6.0 |
-| `print_to_comment` migration            |    8.4.0    | >=8.6.0 |
-| initialized `system`                    |    8.5.0    | >=8.7.0 |
-| `root_path` in config                   |    8.5.0    | >=8.7.0 |
-| `ntot` in `init_datafile`               |    8.6.0    | >=8.8.0 |
-| numpy input to `delta`/`delta3p`        |    8.6.0    | >=8.8.0 |
-| numpy return from `loadmatrix`          |    8.6.0    | >=8.8.0 |
-| `[matr1x.scripts]` config section       |    8.6.0    | >=8.8.0 |
-| legacy import paths (re-export shims)   |    8.6.0    | >=8.8.0 |
-| `logging_format` config entry           |    8.6.0    | >=8.8.0 |
+| Item                                  | Deprecation | Removal |
+| :------------------------------------ | :---------: | :-----: |
+| initialized `system`                  |    8.5.0    | >=8.7.0 |
+| `root_path` in config                 |    8.5.0    | >=8.7.0 |
+| `ntot` in `init_datafile`             |    8.6.0    | >=8.8.0 |
+| numpy input to `delta`/`delta3p`      |    8.6.0    | >=8.8.0 |
+| numpy return from `loadmatrix`        |    8.6.0    | >=8.8.0 |
+| `[matr1x.scripts]` config section     |    8.6.0    | >=8.8.0 |
+| legacy import paths (re-export shims) |    8.6.0    | >=8.8.0 |
+| `logging_format` config entry         |    8.6.0    | >=8.8.0 |
+| legacy numbered `.<number>t` sweep files |    8.7.0    | >=9.0.0 |
+| `GuiDict` instances in control windows |    8.7.0    | >=9.0.0 |
 [^logfmt]: Removed already in the current `development` version: the entry is
     ignored and triggers a warning for two releases; the warning check itself
     is removed in `>=8.8.0`.
 
+Legacy sweep inputs carry a numbered `.<number>t` suffix, such as `.5t`
+or `.9t`, and are replaced by the v8 `.sw8` format. To migrate a sweep,
+open it in the Sweep Generator and save it; saving writes `.sw8`. Opening
+a legacy sweep shows a five-second soft notice. Legacy inputs are removed
+in v9.0.0.
 
-## Removed in the current `development` version
+Passing already-created `GuiDict` instances to `ControlWindow` or
+`control_main` is deprecated. Pass the `GuiDict` subclass instead, so
+the control window creates and owns the panel:
+
+```python
+control_main("example", ControlWindow, guidicts=(ExamplePanel,))
+```
+
+Legacy instances still work until v9.0.0 and produce a warning in the
+log and a five-second soft notice.
+
+## Removed in the current and previous `development` versions
+
+::: {.panel-tabset}
+
+### Current
+
+| Item                                    | Deprecation |              Remedy              |
+| :-------------------------------------- | :---------: | :------------------------------: |
+| `duplicate_output_to_logfile` migration |    8.4.0    | set it in the `[matr1x]` section |
+| `print_to_comment` migration            |    8.4.0    | set it in the `[matr1x]` section |
+
+### 8.5.x
 
 | Item                 | Deprecation |           Remedy           |
 | :------------------- | :---------: | :------------------------: |
@@ -55,3 +88,5 @@ Please note that the notiications overwrite each other and inform the correspond
 | SR830 lock in driver |    8.0.1    | use `pymeasure` equivalent |
 | `sys` use in systems |    8.0.1    |     rename to `system`     |
 | `loadh5matrix`       |    8.1.0    |      use `loadmatrix`      |
+
+:::

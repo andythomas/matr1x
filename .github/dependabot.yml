@@ -5,6 +5,14 @@ updates:
     target-branch: "development"
     schedule:
       interval: "weekly"
+    ignore:
+      - dependency-name: "great-docs"
+      - dependency-name: "ruff"
+      - dependency-name: "ty"
+      - dependency-name: "uv-build"
+      - dependency-name: "pyside6"
+        versions:
+          - "6.12.*"
   - package-ecosystem: "github-actions"
     directory: "/"
     target-branch: "development"

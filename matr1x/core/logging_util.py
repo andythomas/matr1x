@@ -17,8 +17,10 @@
 
 import logging
 import threading
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
+
+from matr1x.core.error_handling import expect_not_none
 
 __all__ = ["WeekRotatingFileHandler"]
 
@@ -41,12 +43,12 @@ class WeekRotatingFileHandler(logging.FileHandler):
     """
 
     # Handler.__init__ always replaces the default None with an RLock.
-    lock: threading.RLock
+    lock: "threading.RLock | None"
 
     @staticmethod
     def _current_iso_week() -> tuple[int, int]:
         """Return the current ISO year and week in the local timezone."""
-        iso_year, iso_week, _ = datetime.now(tz=timezone.utc).astimezone().isocalendar()
+        iso_year, iso_week, _ = datetime.now(tz=UTC).astimezone().isocalendar()
         return iso_year, iso_week
 
     def __init__(self, logfolder: str | Path, prefix: str = "matr1x") -> None:
@@ -68,7 +70,8 @@ class WeekRotatingFileHandler(logging.FileHandler):
         from multiple threads. Errors are reported via `handleError`,
         so logging never interrupts the caller.
         """
-        with self.lock:
+        lock = expect_not_none(self.lock, "The lock cannot be None.")
+        with lock:
             week = self._current_iso_week()
             if week != self._week:
                 try:

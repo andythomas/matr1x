@@ -7,7 +7,7 @@ jobs:
     name: "Build Docs"
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0 # Full history for accurate page timestamps
 
@@ -18,12 +18,6 @@ jobs:
 
       - name: Install package and dependencies
         run: uv sync --locked --all-extras --group docs --no-dev
-
-      # required until 0.18 is released
-      - name: Install great-docs from main branch
-        run: >-
-          uv pip install --reinstall-package great-docs
-          "great-docs[svg] @ git+https://github.com/posit-dev/great-docs@main"
 
       - name: Set up Quarto
         uses: quarto-dev/quarto-actions/setup@v2
@@ -46,7 +40,7 @@ jobs:
           python - <<'EOF'
           import pathlib
 
-          site = pathlib.Path("great-docs/_site")
+          site = pathlib.Path("docs/_site")
           old_names = sorted(
               (p.name for p in site.rglob("*") if p.is_file() and ":" in p.name),
               key=len,
@@ -72,14 +66,14 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: docs-html
-          path: great-docs/_site
+          path: docs/_site
           include-hidden-files: true
 
       - name: Upload build timings
         uses: actions/upload-artifact@v7
         with:
           name: build-timings
-          path: great-docs/_site/build-timings.json
+          path: docs/_site/build-timings.json
 
   publish-docs:
     name: "Publish Docs"
@@ -93,15 +87,15 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@v8
         with:
           name: docs-html
-          path: great-docs/_site
+          path: docs/_site
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v5
         with:
-          path: great-docs/_site
+          path: docs/_site
           include-hidden-files: true
 
       - name: Deploy to GitHub Pages

@@ -50,7 +50,7 @@ jobs:
 
       - name: check the pull request (branch) out
         if: steps.filter.outputs.related_code_changed == 'true'
-        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.head_ref }}
           fetch-depth: 0
@@ -94,7 +94,7 @@ jobs:
 
       - name: Create pull request
         if: steps.filter.outputs.related_code_changed == 'true' && steps.ruff.outcome == 'failure'
-        uses: peter-evans/create-pull-request@v8.1.1
+        uses: peter-evans/create-pull-request@v8.1.4
         with:
           commit-message: ruff action fixes
           title: Fixes by PR-check action
@@ -140,12 +140,12 @@ jobs:
         python-version: ["3.14"]
         include:
           - os: ubuntu-latest
-            python-version: "3.10"
+            python-version: "3.11"
 
     runs-on: ${{ matrix.os }}
 
     steps:
-      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Set up Python ${{ matrix.python-version }}
         uses: ./.github/actions/setup-uv
         with:
@@ -154,7 +154,7 @@ jobs:
 
       - name: Cache & install apt packages (Ubuntu only)
         if: matrix.os == 'ubuntu-latest'
-        uses: awalsh128/cache-apt-pkgs-action@v1.6.3
+        uses: awalsh128/cache-apt-pkgs-action@v2.0.4
         with:
           packages: |
             libegl1

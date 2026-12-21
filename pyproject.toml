@@ -1,9 +1,9 @@
 [project]
 name = "matr1x-measurements"
-version = "8.5.0"
+version = "8.6.0"
 description = "Python package for data acquisition and instrument control"
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.11.5" # soupsieve >= 3 (CVE-2026-126190/-191/-193 fixes) needs 3.11.5
 license = "GPL-3.0-or-later"
 license-files = ["LICENSE.txt"]
 classifiers = [
@@ -16,27 +16,26 @@ classifiers = [
     "Operating System :: MacOS",
 ]
 dependencies = [
-    "tomli ; python_version < '3.11'",              # core.config (tomllib fallback)
     "tomli-w",                                      # core.config
     "pydantic >= 2.0",                              # core config schema and models
     "h5py >= 3.6.0",                                # core (HDF5 data handling)
     "numpy >= 1.21.2",                              # core
     "pyobjc-framework-Cocoa >= 8.0 ; platform_system == 'Darwin'",  # gui.app (macOS integration)
-    "decorator >= 5.2.1",                           # control.gui_dict
-    # polars 2.0.0 bug, fix pending in pola-rs/polars#29811
-    "polars >= 1.0, != 2.0.0",                      # core.eval
-    "psutil >= 5.9.0",                              # control
+    # polars 2.x is not supported yet, keep the 1.x series
+    "polars >= 1.0, < 2.0.0",                       # core.eval
     "pyqtgraph >= 0.12.3",                          # gui plotting
-    "PySide6 >= 6.4.0",                             # gui
+    # PySide6 6.12.0 crashes on Linux (none_dealloc, refcount corruption in
+    # the Qt GUI tests); the 6.11 series is stable. Drop the cap when a fixed
+    # 6.12.x is released.
+    "PySide6 >= 6.4.0, < 6.12",                     # gui
     "PySide6 >= 6.5.0 ; platform_system == 'Windows'",  # gui
     "pygit2 >= 1.16",                               # core.util, devices.git
     "pygit2 >= 1.19; python_version >= '3.14'",     # core.util, devices.git (Py 3.14+)
-    "wrapt > 2.0",                                  # devices
     "urwid > 2.0",                                  # TUI (apps.cli)
     "script2bundle >= 0.3.0 ; platform_system == 'Darwin'",  # post_install (desktop integration)
-    "monaco-assets == 0.7.1",                        # gui.editor (matrix-script)
-    "ruff ~= 0.16.0",                                  # gui.editor (run as subprocess)
-    "ty == 0.0.63",                                 # gui.editor (run as subprocess)
+    "monaco-assets == 0.57.0",                        # gui.editor (matrix-script)
+    "ruff ~= 0.17.0",                                  # gui.editor (run as subprocess)
+    "ty == 0.0.109",                                # gui.editor (run as subprocess)
     "pymeasure >= 0.16.0",                          # core and device drivers
     "pyserial",                                     # device drivers
     "pyvisa >= 1.12.0",                             # devices (VisaDevice and drivers)
@@ -46,7 +45,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-elab = ["elabapi_python >= 5.3.0", "jinja2", "urllib3"] # for the electronic notebook
+elab = ["elabapi_python >= 5.3.0, <6", "jinja2", "urllib3>=2.8.0"] # for the electronic notebook
 mcp = [
     "mcp >= 2.0.0",      # apps.mcp (MCP server)
     "matplotlib >= 3.6", # apps.mcp (plotting)
@@ -59,6 +58,7 @@ ppms = [
 matrix = "matr1x.apps.cli:main"
 matrix-di = "matr1x.apps.desktop_integration:main"
 matrix-mcp = "matr1x.apps.mcp:main"
+matrix-workspace = "matr1x.apps.workspace:main"
 
 [project.gui-scripts]
 matrix-gui = "matr1x.apps.queue:main"
@@ -131,7 +131,7 @@ version_toml = [
     "pyproject.toml:project.version"
 ]
 branch = "main"
-build_command = "pip install uv && uv lock --offline && git add -- uv.lock && uv build --no-sources"
+build_command = 'pip install uv && uv lock --upgrade-package "$PACKAGE_NAME" && git add -- uv.lock && uv build --no-sources'
 
 [tool.semantic_release.changelog]
 exclude_commit_patterns = [
@@ -231,25 +231,18 @@ dev = [
     "pytest-env>=1.1.5",
     "pytest-qt>=4.5.0",
     "pytest-timeout>=2.4.0",
-    "complexipy>=6.2.0",
+    "complexipy>=9.0.0,<10",
     "py-yaml12>=0.2.0", # tests.test_public_api (parses great-docs.yml, YAML 1.2)
 ]
 
 docs = [
-    "great-docs[svg]==0.16.0"
+    "great-docs[svg]==0.18.0"
 ]
 
 [tool.uv]
-override-dependencies = [
-    # grimp 3.16 has no cp314 macOS wheel (Rust build fails in CI-less envs); 3.15
-    # has cp314 wheels for all platforms. (A marker-tagged override would drop
-    # grimp from non-macOS installs entirely.)
-    "grimp<3.16",
-    "tornado>=6.5.8", # GHSA-8423-8fgw-73vq, GHSA-wwv5-g3v4-889x, CVE-2026-82397
-]
-
-[tool.uv.dependency-groups]
-docs = { requires-python = ">=3.11" }
+exclude-newer = "2 days"
+# great-docs 0.18.0 was released 2026-12-07, after the relative cutoff.
+exclude-newer-package = { great-docs = "2026-12-08" }
 
 [tool.complexipy]
 paths = ["matr1x", "tests"]
