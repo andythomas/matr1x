@@ -169,6 +169,35 @@ def test_matrix_script_dummy_merged(input_dir: Path, tmp_path: Path, monkeypatch
     assert d.shape == (22, 10)
 
 
+def test_matrix_script_dot_access(input_dir: Path, tmp_path: Path, monkeypatch):
+    """
+    Test class-variable parameter access in a matrix script.
+
+    Asserts
+    -------
+    script process completes without error
+    exactly one output file exists
+    descriptor assignments are written as setpoints
+    """
+    inputfile = input_dir / "script_dot_access.matrix"
+    user_script = inputfile.read_text()
+    script_file = tmp_path / "dot_access_generated.matrix"
+    script_file.write_text("".join(matr1x.core.util.generate_script(user_script)))
+    monkeypatch.chdir(tmp_path)
+    matrix_script_process(
+        str(script_file), {}, "", None, ["system_dummy_feature", "system_dummy_meas"]
+    )
+    files = list(tmp_path.glob(f"dot_access*{output_extension}"))
+    assert len(files) == 1
+    h, d = matr1x.core.eval.loadmatrix(files[0], to_polars=True)
+    columns = h["columns"]
+    assert isinstance(d, pl.DataFrame), f"Expected pl.DataFrame, got {type(d)}"
+    assert d.shape == (2, len(columns))
+    assert d["dev1 p2"].to_list() == [1.0, 2.0]
+    assert d["dev1 p3a"].to_list() == [1.0, 2.0]
+    assert d["dev1 p3b"].to_list() == [11.0, 12.0]
+
+
 def test_empty_script(tmp_path: Path, monkeypatch):
     """
     Test running an empty matrix script.

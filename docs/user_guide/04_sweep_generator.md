@@ -21,7 +21,7 @@ The sweep preview to check the generated sweep and the active parameters.
 The Sweep Generator uses a system file to determine the input file format for the matrix program.
 For this tutorial, we will use a `system_dummy` that comes with the default installation. 
 Press "+" to add a new system file, choose the suggested default directory, and select `system_dummy` from the list.
-Now, the appplication adds "dev p2" to the "timeUTC" column that is always available.
+Now, the application adds "setpoint" to the "timeUTC" column that is always available.
 To generate a sweep from 1 to 10 in 10 steps in column a, set 'Start' of column a to 1, 'End' to 10
 and 'Step count' to 10. 
 Click on 'Append' and then 'Preview' to see a graphical preview.

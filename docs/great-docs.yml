@@ -80,7 +80,7 @@ mcp:
 reference:
   # ── System framework ────────────────────────────────────────────────
   - title: System
-    desc: Base classes for measurement systems
+    desc: Base classes and declarations for measurement systems
     contents:
       - name: core.system.base:System
         members: false
@@ -95,6 +95,16 @@ reference:
       - core.system.base:System.add_comment
       - core.system.base:System.report
       - core.system.base:System.load_config
+      - name: core.system.base:StatefulSystem
+        members: false
+      - name: core.system.base:Parameter
+        members: false
+      - name: core.system.base:ReadOnlyParameter
+        members: false
+      - name: core.system.base:Device
+        members: false
+      - name: core.system.base:ConfigRef
+        members: false
 
   # ── Control GUI framework ───────────────────────────────────────────
   - title: Control

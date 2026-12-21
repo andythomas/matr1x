@@ -6,15 +6,19 @@ To give a better idea of the required coding effort and the resulting instrument
 ## Required coding effort
 
 We will have a look at `system_dummy.py`, which is part of this package.
+The declarations are covered in more detail in [System Programming](systems/system_programming.md),
+starting with [The Dummy System](systems/system_dummy.md).
 
 {{< include "matr1x/systems/system_dummy.py" lines="16-1000" >}}
 
 The `dummy` device driver is imported to mimic a device but to be able to run the example on any computer.
-Then, `System` is imported as the base class for the system definition.
+Then, `Device` and `System` are imported to declare the device and as the base class for the system definition.
 The file defines exactly one local `System` subclass, `Dummy`, which Matrix detects and instantiates.
 Metadata can be added using a subset of the [Dublin Core vocabulary](https://en.wikipedia.org/wiki/Dublin_Core).
 In our example, only "source" is set.
-The imported dummy device is added to the list of devices and, finally, one `Parameter` is added to the system, which is used to read and write data from the device.
+The device is declared as a class variable and is not opened by the declaration itself.
+When a measurement opens the system, the driver is constructed from the declared `args` and `kwargs`.
+Finally, one `Parameter` is added to the system, which is used to read and write data from the device.
 Now, we can utilize this system-file in several ways.
 
 ## No-Code instrument control
@@ -46,7 +50,7 @@ After each step, the a measurement is performed and the following lines illustra
 init_datafile("orientation_output")
 
 for value in range(11):
-    set_value("dev p2", value)
+    system.Dummy.setpoint = value
     measure_system()
 ```
 

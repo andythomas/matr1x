@@ -14,45 +14,46 @@
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 """Dummy system demonstrating integration of a control gui (control_dummy)."""
-# ============================
-# Custom import area
-# ============================
 
 from matr1x.control import control_dummy
-from matr1x.core.system import System
+from matr1x.core.system import Device, Parameter, ReadOnlyParameter, System
+from matr1x.devices.scpi_dev import SCPIdeviceProtocol
 
-# ============================
 
-
-# ============================
-# define system class
 class GuiIntegration(System):
     """Dummy system demonstrating integration of a control gui (control_dummy)."""
 
+    # The device is instantiated when set() is called upon start of the
+    # measurement; declaration alone never opens it.
+    gui: Device[SCPIdeviceProtocol] = Device(
+        control_dummy.clientdevice,
+        args=("TCPIP::localhost::8897::SOCKET",),
+        kwargs={"name": "control-dummy"},
+    )
+
+    guiv1: Parameter[int] = Parameter(
+        unit="int",
+        setter=["gui", "v1"],
+        getter=["gui", "v1"],
+    )
+    guiv2v3: Parameter[list[float]] = Parameter(
+        name=["guiv2", "guiv3"],
+        unit=["float", "float"],
+        setter=["gui", "v2v3"],
+        getter=["gui", "v2v3"],
+    )
+    guiv4: Parameter[bool] = Parameter(
+        unit="bool",
+        setter=["gui", "v4"],
+        getter=["gui", "v4"],
+    )
+    guiv5: ReadOnlyParameter[float] = ReadOnlyParameter(
+        unit="float",
+        getter=["gui", "v5"],
+    )
+
     def __init__(self):
-        """Initialize the control GUI device and its parameters."""
+        """Initialize the control GUI parameters."""
         super().__init__()
         self.dcdata["source"] = "dummy system with GUI for testing matr1x-matrix"
-        # ========================================================================
-        # This is the main system area.
-        # Device definition and configuration takes place here, but devices do
-        # not yet get opened!
-        #
-        # IMPORTANT:
-        #   The devices are not allowed to be opened here!
-        #   Otherwise the import would block any other use of the devices.
-        #   Make sure to adhere to this or errors will occur!
-        # ========================================================================
-        self.add_dev(
-            "gui",
-            control_dummy.clientdevice,
-            ("TCPIP::localhost::8897::SOCKET",),
-            kwargs={"name": "control-dummy"},
-        )
-        # ============================
-        # define columns for measurement
-        # ============================
-        self.add_param("guiv1", "int", ["gui", "v1"], ["gui", "v1"])
-        self.add_param(["guiv2", "guiv3"], ["float", "float"], ["gui", "v2v3"], ["gui", "v2v3"])
-        self.add_param("guiv4", "bool", ["gui", "v4"], ["gui", "v4"])
-        self.add_param("guiv5", "float", None, ["gui", "v5"])
+        # The parameters are declared as class variables above.
