@@ -62,6 +62,16 @@ from .widgets import QRangeWidget
 logger = logging.getLogger(__name__)
 
 
+def _format_date_tick(value: float, fmt: str, *, trim: bool) -> str:
+    """Leave ticks outside the platform's local time range blank."""
+    try:
+        return _format_local_timestamp(value, fmt, trim_trailing_zeros=trim)
+    except (OSError, OverflowError, ValueError) as error:
+        # Windows can reject negative timestamps in a padded axis range.
+        logger.debug("Cannot format date tick %r: %s", value, error)
+        return ""
+
+
 class SimplePlotWidget(QGroupBox):
     """
     Plot widget for multiple vertically stacked curve or 2d plots.
@@ -280,13 +290,7 @@ class SimplePlotWidget(QGroupBox):
                 else:
                     fmt = "%Y-%m-%d"
 
-                # Convert timestamps to formatted date strings
-                if spacing >= 5:
-                    return [_format_local_timestamp(value, fmt) for value in values]
-                return [
-                    _format_local_timestamp(value, fmt, trim_trailing_zeros=True)
-                    for value in values
-                ]
+                return [_format_date_tick(value, fmt, trim=spacing < 5) for value in values]
 
         class CategoricalAxis(pyqtgraph.AxisItem):
             """
