@@ -1794,7 +1794,7 @@ docs = [
 
 [package.metadata]
 requires-dist = [
-    { name = "elabapi-python", marker = "extra == 'elab'", specifier = ">=5.3.0,<6" },
+    { name = "elabapi-python", marker = "extra == 'elab'", specifier = ">=5.3.0,<7" },
     { name = "h5py", specifier = ">=3.6.0" },
     { name = "jinja2", marker = "extra == 'elab'" },
     { name = "matplotlib", marker = "extra == 'mcp'", specifier = ">=3.6" },
