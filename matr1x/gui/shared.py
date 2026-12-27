@@ -932,12 +932,18 @@ class MeasurementItem:
     systems: list[str]
     kind: Literal["script", "sweep"]
     system_info: SystemInfo | None = None
+    # For script items, input_file holds the script content, so the
+    # original file path is kept here for display purposes.
+    display_name: str | None = None
 
     @property
     def list_entry(self) -> str:
         """Return a human-readable representation of the list entry."""
         output = Path(self.output_file).name if self.output_file else "<use input>"
-        return f"Input: {Path(self.input_file).name} - Output: {output}"
+        input_name = (
+            Path(self.display_name).name if self.display_name else Path(self.input_file).name
+        )
+        return f"Input: {input_name} - Output: {output}"
 
     @staticmethod
     def remove_nones(d: dict) -> dict:
@@ -949,7 +955,7 @@ class MeasurementItem:
     @property
     def tooltip(self) -> str:
         """Return a tooltip with all data."""
-        input_file = f"Input:\n{self.input_file}\n\n"
+        input_file = f"Input:\n{self.display_name or self.input_file}\n\n"
         output_file = f"Output:\n{self.output_file or '<use input>'}\n\n"
         metadata = f"Metadata:\n{tomli_w.dumps(self.remove_nones(self.metadata))}"
         normalized_config = self.remove_nones(self.config)
@@ -1179,13 +1185,16 @@ class MeasurementThread(QThread, LoggerMixin):
         if self.parameters.kind == "script":
             if script_tempfile is None:
                 raise InternalInvariantError("script_tempfile must be provided for script mode")
+            script_path = self.parameters.display_name or self.parameters.output_file
+            if script_path:
+                script_path = str(Path(script_path).resolve())
             cmd = (
                 f"import matr1x.core.execthread as mu\n"
                 f"from matr1x.core.config import reload_config\n"
                 f"reload_config({str(temp_config_file)!r})\n"
                 f"mu.matrix_script_process({script_tempfile.name!r}, "
                 f"{self.parameters.metadata!r}, "
-                f"{self.parameters.output_file!r}, {port!r}, "
+                f"{script_path!r}, {port!r}, "
                 f"{self.parameters.systems!r})"
             )
             return [sys.executable, "-c", cmd]
