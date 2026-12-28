@@ -193,6 +193,14 @@ def _merge_teamgroup_ids(field_val: str | None, group_ids: list[int]) -> tuple[b
     return changed, json.dumps(perm_dict)
 
 
+def _get_elab_api_class(primary: str, legacy: str) -> type[Any]:
+    """Resolve an elabapi-python API class across 5.x and 6.x releases."""
+    api_cls = getattr(elabapi_python, primary, None) or getattr(elabapi_python, legacy, None)
+    if api_cls is None:
+        raise AttributeError(f"elabapi_python provides neither {primary!r} nor {legacy!r}")
+    return api_cls
+
+
 # ============================
 # This area contains the required system definition and
 # the optional reimplementation of the set and reset function
@@ -623,7 +631,8 @@ class Elab(System):
         """
         if not self.api_client:
             return None
-        catApi = elabapi_python.ExperimentsCategoriesApi(self.api_client)
+        cat_api_cls = _get_elab_api_class("ExperimentCategoriesApi", "ExperimentsCategoriesApi")
+        catApi = cat_api_cls(self.api_client)
         category_name = getattr(self.config, "category", None)
         if not category_name:
             return None
@@ -656,7 +665,8 @@ class Elab(System):
         """
         if not self.api_client:
             return None
-        expstatusApi = elabapi_python.ExperimentsStatusApi(self.api_client)
+        status_api_cls = _get_elab_api_class("ExperimentStatusApi", "ExperimentsStatusApi")
+        expstatusApi = status_api_cls(self.api_client)
         try:
             response = expstatusApi.read_team_experiments_status(self._team_id)
         except ApiException as e:
