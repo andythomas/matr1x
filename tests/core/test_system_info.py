@@ -21,9 +21,9 @@ from matr1x.core.models import SystemInfo, SystemSelectionInfo
 def test_queue_config_uses_resolved_stateful_sections():
     """Queue editors must not treat state references as config paths."""
     source = "matr1x.systems.system_stateful_dummy"
-    section = f"{source}.primary"
+    section = f"{source}.mode1"
     system_info = SystemInfo(
-        classes=["StatefulDummy_primary"],
+        classes=["StatefulDummy_mode1"],
         devices={},
         parameters={},
         methods={},
@@ -33,11 +33,11 @@ def test_queue_config_uses_resolved_stateful_sections():
             SystemSelectionInfo(
                 source=source,
                 stateful=True,
-                states=("primary",),
-                state_exclusion_groups={"primary": "__default__"},
+                states=("mode1",),
+                state_exclusion_groups={"mode1": "__default__"},
                 class_name="StatefulDummy",
-                state="primary",
-                accessor_name="StatefulDummy_primary",
+                state="mode1",
+                accessor_name="StatefulDummy_mode1",
                 config_section=section,
             )
         ],

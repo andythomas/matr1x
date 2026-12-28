@@ -1760,6 +1760,7 @@ dependencies = [
     { name = "script2bundle", marker = "sys_platform == 'darwin'" },
     { name = "tomli-w" },
     { name = "ty" },
+    { name = "typing-extensions" },
     { name = "urwid" },
     { name = "zeroconf" },
 ]
@@ -1819,6 +1820,7 @@ requires-dist = [
     { name = "script2bundle", marker = "sys_platform == 'darwin'", specifier = ">=0.3.0" },
     { name = "tomli-w" },
     { name = "ty", specifier = "==0.0.109" },
+    { name = "typing-extensions", specifier = ">=4.5" },
     { name = "urllib3", marker = "extra == 'elab'", specifier = ">=2.8.0" },
     { name = "urwid", specifier = ">2.0" },
     { name = "zeroconf", specifier = ">=0.36.8" },

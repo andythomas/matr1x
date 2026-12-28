@@ -12,7 +12,7 @@ from types import MappingProxyType
 from pydantic import Field
 
 from matr1x.core.models import LocalTCPIPSocketVisaResource, SystemConfigModel
-from matr1x.core.system import StatefulSystem
+from matr1x.core.system import ConfigRef, Device, Parameter, StatefulSystem
 from matr1x.devices.dummy import dummy
 
 
@@ -20,21 +20,20 @@ class StatefulDummyConfig(SystemConfigModel):
     """Configuration for one selected dummy state."""
 
     address: LocalTCPIPSocketVisaResource = Field(
-        ...,
+        "TCPIP::localhost::10012::SOCKET",
         description="Local TCP/IP socket used by the dummy device",
     )
-    initial_p2: float = Field(3.14, description="Initial p2 value")
+    initial_setpoint: float = Field(3.14, description="Initial setpoint value")
 
 
 class StatefulDummy(StatefulSystem):
-    """Dummy system with exclusive and independently usable states."""
+    """Dummy system with exclusive operating modes."""
 
-    states = ("primary", "primary_fast", "secondary")
+    states = ("mode1", "mode2")
     state_exclusion_groups = MappingProxyType(
         {
-            "primary": "primary_device",
-            "primary_fast": "primary_device",
-            "secondary": "secondary_device",
+            "mode1": "instrument_mode",
+            "mode2": "instrument_mode",
         }
     )
 
@@ -46,15 +45,37 @@ class StatefulDummy(StatefulSystem):
             StatefulDummyConfig,
             "matr1x.systems.system_stateful_dummy",
         )
-        self.add_dev(
-            state,
-            dummy,
-            args=(getattr(self.config, "address", ""),),
-            kwargs={"p2": self.config.initial_p2},
-        )
-        self.add_param(
-            f"{state} p2",
-            "cnt",
-            setter=[state, "p2"],
-            getter=[state, "p2"],
-        )
+
+
+class StatefulDummyMode1(StatefulDummy, state="mode1"):
+    """Parameters and the instrument available in the first mode."""
+
+    # Both modes declare the same device key. The shared exclusion group
+    # rejects a measurement that combines them, so the key stays unique.
+    instrument2: Device[dummy] = Device(
+        dummy,
+        args=(ConfigRef("address"),),
+        kwargs={"p2": ConfigRef("initial_setpoint")},
+    )
+
+    setpoint2: Parameter[float] = Parameter(
+        unit="a.u.",
+        setter=["instrument2", "p2"],
+        getter=["instrument2", "p2"],
+    )
+
+
+class StatefulDummyMode2(StatefulDummy, state="mode2"):
+    """Parameters and the instrument available in the second mode."""
+
+    instrument2: Device[dummy] = Device(
+        dummy,
+        args=(ConfigRef("address"),),
+        kwargs={"p2": ConfigRef("initial_setpoint")},
+    )
+
+    setpoint2: Parameter[float] = Parameter(
+        unit="a.u.",
+        setter=["instrument2", "p2"],
+        getter=["instrument2", "p2"],
+    )

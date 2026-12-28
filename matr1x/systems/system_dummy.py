@@ -16,32 +16,26 @@
 """Minimal system for testing and demonstration purposes."""
 
 # a dummy device is used to make it runable
-from matr1x.core.system import System
+from matr1x.core.system import Device, Parameter, System
 from matr1x.devices.dummy import dummy
 
 
 class Dummy(System):
     """Dummy system for testing and demonstration purposes."""
 
+    # The device is instantiated with the given args when set() is called
+    # upon start of the measurement; declaration alone never opens it.
+    instrument: Device[dummy] = Device(dummy, args=("TCPIP::localhost::10007::SOCKET",))
+
+    setpoint: Parameter[float] = Parameter(
+        unit="a.u.",
+        setter=["instrument", "p2"],
+        getter=["instrument", "p2"],
+    )
+
     def __init__(self):
-        """Initialize the dummy device and its measurement parameter."""
+        """Initialize the dummy measurement parameter."""
         super().__init__()
         self.dcdata["source"] = "dummy system for testing matr1x-matrix"
-        # Device definition and configuration takes place here, but devices are
-        # not yet opened.
-        self.add_dev(
-            "dev",  # name of device, must be unique
-            dummy,  # device class, not instanced
-            args=("TCPIP::localhost::10007::SOCKET",),  # arguments for init
-            # {"timeout": 100, }  # kwargs can be given if needed
-        )
-        # The device class is instantiated as dummy(*args) when self.set() is
-        # called upon start of the measurement.
 
-        # define columns for measurement
-        self.add_param(
-            "dev p2",  # parameter name, must be unique
-            "cnt",  # parameter unit for the data file header
-            ["dev", "p2"],  # setter attribute/function is self.devs["dev"].p2
-            ["dev", "p2"],  # getter attribute/function is self.devs["dev"].p2
-        )
+        # The parameter above is available as `system.Dummy.setpoint` in scripts.

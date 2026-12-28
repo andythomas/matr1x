@@ -466,6 +466,68 @@
       {"annotation": "<class 'float'>", "default": "10", "kind": "positional_or_keyword", "name": "silent"}
     ]
   },
+  "core.system.base:ConfigRef": {
+    "init": [
+      {"annotation": "'str'", "kind": "positional_or_keyword", "name": "key"}
+    ],
+    "kind": "class"
+  },
+  "core.system.base:Device": {
+    "init": [
+      {"annotation": "'type[T]'", "kind": "positional_or_keyword", "name": "device_class"},
+      {"annotation": "'tuple[Any, ...] | list[Any] | Callable[[System], tuple[Any, ...] | list[Any]] | None'", "default": "None", "kind": "positional_or_keyword", "name": "args"},
+      {"annotation": "'dict[str, Any] | Callable[[System], dict[str, Any]] | None'", "default": "None", "kind": "positional_or_keyword", "name": "kwargs"},
+      {"annotation": "'dict[str, Any] | None'", "default": "None", "kind": "positional_or_keyword", "name": "config_params"},
+      {"annotation": "'str | None'", "default": "None", "kind": "positional_or_keyword", "name": "name"}
+    ],
+    "kind": "class"
+  },
+  "core.system.base:Parameter": {
+    "init": [
+      {"annotation": "'str | list[str] | None'", "default": "None", "kind": "positional_or_keyword", "name": "name"},
+      {"annotation": "'str | list[str]'", "default": "''", "kind": "positional_or_keyword", "name": "unit"},
+      {"default": "None", "kind": "positional_or_keyword", "name": "setter"},
+      {"default": "None", "kind": "positional_or_keyword", "name": "getter"},
+      {"annotation": "'float | list[float] | None'", "default": "None", "kind": "positional_or_keyword", "name": "default"},
+      {"annotation": "'str | list[str] | None'", "default": "None", "kind": "positional_or_keyword", "name": "dtypes"},
+      {"default": "None", "kind": "positional_or_keyword", "name": "chunks"},
+      {"default": "None", "kind": "positional_or_keyword", "name": "trigger"},
+      {"annotation": "'tuple[Any] | list[Any] | None'", "default": "None", "kind": "positional_or_keyword", "name": "setter_args"},
+      {"annotation": "'dict[str, Any] | None'", "default": "None", "kind": "positional_or_keyword", "name": "setter_kwargs"},
+      {"annotation": "'tuple[Any] | list[Any] | None'", "default": "None", "kind": "positional_or_keyword", "name": "getter_args"},
+      {"annotation": "'dict[str, Any] | None'", "default": "None", "kind": "positional_or_keyword", "name": "getter_kwargs"},
+      {"annotation": "'tuple[Any] | list[Any] | None'", "default": "None", "kind": "positional_or_keyword", "name": "trigger_args"},
+      {"annotation": "'dict[str, Any] | None'", "default": "None", "kind": "positional_or_keyword", "name": "trigger_kwargs"},
+      {"annotation": "'str | None'", "default": "None", "kind": "positional_or_keyword", "name": "label"}
+    ],
+    "kind": "class"
+  },
+  "core.system.base:ReadOnlyParameter": {
+    "init": [
+      {"annotation": "'str | list[str] | None'", "default": "None", "kind": "positional_or_keyword", "name": "name"},
+      {"annotation": "'str | list[str]'", "default": "''", "kind": "positional_or_keyword", "name": "unit"},
+      {"default": "None", "kind": "positional_or_keyword", "name": "setter"},
+      {"default": "None", "kind": "positional_or_keyword", "name": "getter"},
+      {"annotation": "'float | list[float] | None'", "default": "None", "kind": "positional_or_keyword", "name": "default"},
+      {"annotation": "'str | list[str] | None'", "default": "None", "kind": "positional_or_keyword", "name": "dtypes"},
+      {"default": "None", "kind": "positional_or_keyword", "name": "chunks"},
+      {"default": "None", "kind": "positional_or_keyword", "name": "trigger"},
+      {"annotation": "'tuple[Any] | list[Any] | None'", "default": "None", "kind": "positional_or_keyword", "name": "setter_args"},
+      {"annotation": "'dict[str, Any] | None'", "default": "None", "kind": "positional_or_keyword", "name": "setter_kwargs"},
+      {"annotation": "'tuple[Any] | list[Any] | None'", "default": "None", "kind": "positional_or_keyword", "name": "getter_args"},
+      {"annotation": "'dict[str, Any] | None'", "default": "None", "kind": "positional_or_keyword", "name": "getter_kwargs"},
+      {"annotation": "'tuple[Any] | list[Any] | None'", "default": "None", "kind": "positional_or_keyword", "name": "trigger_args"},
+      {"annotation": "'dict[str, Any] | None'", "default": "None", "kind": "positional_or_keyword", "name": "trigger_kwargs"},
+      {"annotation": "'str | None'", "default": "None", "kind": "positional_or_keyword", "name": "label"}
+    ],
+    "kind": "class"
+  },
+  "core.system.base:StatefulSystem": {
+    "init": [
+      {"annotation": "'str'", "kind": "positional_or_keyword", "name": "state"}
+    ],
+    "kind": "class"
+  },
   "core.system.base:System": {
     "init": [
       {"default": "None", "kind": "positional_or_keyword", "name": "name"}

@@ -11,12 +11,12 @@
 # input filename : "/Users/thomasa/Documents/GitHub/matr1x/user_guide/assets/orientation/orientation-script.matrix"
 # system filename : "matr1x.systems.system_dummy"
 # system query : 
-## dev
+## instrument
 ### name : "dummy_device name
 #### with newline"
 ### conf : "0"
-dev p2	timeUTC
-cnt	s
+setpoint	timeUTC
+a.u.	s
 # comment (2026-07-20T15:21:54): Creating new datafile: orientation_output.ma8
 # comment (2026-07-20T15:21:54): acquired configuration, and initialized file
 0.0	1784553714.968734

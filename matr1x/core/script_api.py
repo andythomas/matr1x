@@ -52,7 +52,7 @@ from matr1x.core.models import (
     Telemetry,
 )
 from matr1x.core.script_analysis import PointCounts, infer_point_counts
-from matr1x.core.system import MergedSystem, System
+from matr1x.core.system import MergedSystem, Parameter, System
 from matr1x.core.util import flatten, get_user_script_line_range
 
 __all__ = [
@@ -163,6 +163,7 @@ def install(
         initial_meta_data={},
     )
     _reset_setvalues()  # initialize the setvalues variable
+    Parameter.set_observer = _observe_parameter_set
 
 
 def _find_caller_lines() -> list[int]:
@@ -273,12 +274,14 @@ def _breakpoint(wrapped: Any, instance: Any, args: tuple[Any, ...], kwargs: dict
 
 def _inject_decorator(instance: System, decorator: Callable[..., Any]) -> None:
     """Inject decorator into instance methods."""
+    declared_members = instance._declared_member_names()
     for attr_name in dir(instance):
-        if attr_name in ["add_comment", "report"]:
+        if attr_name in ["add_comment", "report"] or attr_name in declared_members:
             # exclude this methods from decoration since they are
             # potentially called from inside the decorator. anything
             # called inside the _interrupt function should be added
-            # here/not decorated.
+            # here/not decorated. Parameter and device descriptors are
+            # excluded because accessing them reads devices.
             continue
         attr = getattr(instance, attr_name)
         if isinstance(attr, types.MethodType):
@@ -312,6 +315,36 @@ def _get_column_setvalues() -> list[Any]:
     return values
 
 
+def _merged_parameter_index(parameter: Parameter, subsystem: System) -> int | None:
+    """Return the merged index owned by one subsystem for a parameter."""
+    state = _get_state()
+    owners = getattr(state.system, "_parameter_owners", None)
+    for index, candidate in enumerate(state.system.parameters):
+        if candidate is not parameter:
+            continue
+        if owners is None or index >= len(owners):
+            return index
+        owner = owners[index]
+        if owner is not None and owner[0] is subsystem:
+            return index
+    return None
+
+
+def _observe_parameter_set(subsystem: System, parameter: Parameter, value: Any) -> None:
+    """Mirror set_value bookkeeping for a descriptor assignment."""
+    if _state is None:
+        return
+    show_lineno()
+    index = _merged_parameter_index(parameter, subsystem)
+    if index is None:
+        return
+    column = _state.system.columns[index]
+    if value is None and isinstance(column, (list, tuple)):
+        _state.setvalues[index] = [None] * len(column)
+    else:
+        _state.setvalues[index] = value
+
+
 def _reset_meta_data_to_initial() -> None:
     """Reset metadata to the values captured at script start."""
     state = _get_state()
@@ -339,6 +372,10 @@ def set_value(parameter: str | int, value: Any) -> Any:
     -------
     Any
         Set value.
+
+    Notes
+    -----
+    Deprecated in 8.7.0; assign the parameter descriptor instead.
     """
     state = _get_state()
     show_lineno()
@@ -364,6 +401,10 @@ def trigger_value(parameter: str | int) -> None:
     ----------
     parameter: str | int
         Parameter name or index.
+
+    Notes
+    -----
+    Deprecated in 8.7.0 without a replacement.
     """
     show_lineno()
     _get_state().system.trigger_value(parameter)
@@ -382,6 +423,10 @@ def read_value(parameter: str | int) -> Any:
     -------
     Any
         Result of system.read_value.
+
+    Notes
+    -----
+    Deprecated in 8.7.0; access the parameter descriptor instead.
     """
     show_lineno()
     return _get_state().system.read_value(parameter)

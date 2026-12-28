@@ -34,7 +34,7 @@ from matr1x.core.models import (
     SciFloat,
     SystemConfigModel,
 )
-from matr1x.core.system import System
+from matr1x.core.system import ConfigRef, Device, Parameter, ReadOnlyParameter, System
 from matr1x.devices.dummy import dummy
 
 
@@ -87,6 +87,49 @@ class FeatureConfig(SystemConfigModel):
 class Feature(System):
     """Measurement system for dummy feature demonstration."""
 
+    # Devices are instantiated when set() is called upon start of the
+    # measurement; declaration alone never opens them. The addresses
+    # are resolved from the config via ConfigRef at that time.
+    dev1: Device[dummy] = Device(
+        dummy,
+        args=(ConfigRef("dev1_address"),),
+        kwargs={"p1": 5, "p4": [5, 3, 2, 1]},
+        config_params={"p4": "p4"},
+    )
+    dev2: Device[dummy] = Device(
+        dummy,
+        args=(ConfigRef("dev2_address"),),
+        config_params={"p2": "p2"},
+    )
+
+    # Parameters declared as class variables are available as
+    # `system.Feature.<parameter>` in scripts.
+    dev1_p3: Parameter[list[float]] = Parameter(
+        name=["dev1 p3a", "dev1 p3b"],
+        unit=["cnta", "cntb"],
+        setter=["dev1", "p3"],
+        getter=["dev1", "p3"],
+    )
+    dev1_p2: Parameter[float] = Parameter(
+        name="dev1 p2",
+        unit="cnt",
+        setter=["dev1", "p2"],
+        getter=["dev1", "p2"],
+        trigger=["dev1", "trg"],
+        default=5.0,
+    )
+    dev1_p1: ReadOnlyParameter[float] = ReadOnlyParameter(
+        name="dev1 p1",
+        unit="cnt",
+        getter=["dev1", "p1"],
+    )
+    dev2_p1: Parameter[float] = Parameter(
+        name="dev2 p1",
+        unit="cnt",
+        setter="set_dev2_p1",
+        getter="get_dev2_p1",
+    )
+
     def __init__(self):
         """
         Initialize the system.
@@ -101,63 +144,7 @@ class Feature(System):
 
         self.dcdata["source"] = "Dummy feature system"
         self.dcdata["publisher"] = "matr1x measurement suite"
-        # ========================================================================
-        # This is the main system area.
-        # Device definition and configuration takes place here, but devices do
-        # not yet get opened!
-        #
-        # IMPORTANT:
-        #   The devices are not allowed to be opened here!
-        #   Otherwise the import would block any other use of the devices.
-        #   Make sure to adhere to this or errors will occur!
-        # ========================================================================
-        # device initialization is done by providing the class name of the device
-        # together with the constructor arguments needed to initialize the class later
-        # Here dev1, dev2 will be initialized when self.set() is called.
-        # The third parameter (args) accepts a list/tuple (even for single parameter!)
-        # of arguments that is passed upon device initialization when self.set() is
-        # called.
-        # The fourth parameter (kwargs) accepts a dictionary with keyword arguments.
-        # The fifth parameter (config_params) can be a dictionary specifying possible
-        # query options which allow to readout the configuration of a device which will
-        # be stored in the data file header.
-        self.add_dev(
-            "dev1",
-            dummy,
-            args=(self.config.dev1_address,),
-            kwargs={"p1": 5, "p4": [5, 3, 2, 1]},
-            config_params={"p4": "p4"},
-        )
-        self.add_dev(
-            "dev2",
-            dummy,
-            args=(self.config.dev2_address,),
-            config_params={"p2": "p2"},
-        )
-        # ============================
-        # define columns for measurement
-        # ============================
-        # first parameter is column name, second is units,
-        # Further parameters are the set and read functions (keyword setter/getter).
-        # Those can be specified as callable function or as list with the entries
-        # [device_name, method, optional (extra) arguments, optional keyword arguments]
-        # Alternatively a string can be passed, which resolves to a function of self,
-        # i.e., has to be defined in the system.
-        # Further keyword arguments include the trigger function, chunks
-        # (=length of readout array, used only for HDF5 systems), and a default value
-        # to be used when setting the device (used if no value is specified
-        # in the sweep file)
-        self.add_param(["dev1 p3a", "dev1 p3b"], ["cnta", "cntb"], ["dev1", "p3"], ["dev1", "p3"])
-        self.add_param(
-            "dev1 p2",
-            "cnt",
-            setter=["dev1", "p2"],
-            getter=["dev1", "p2"],
-            trigger=["dev1", "trg"],
-            default=5.0,
-        )
-        self.add_param("dev1 p1", "cnt", None, ["dev1", "p1"])
-        self.add_param("dev2 p1", "cnt", "set_dev2_p1", "get_dev2_p1")
+        # The parameters are declared as class variables above.
 
     def get_dev2_p1(self):
         """

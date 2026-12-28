@@ -79,6 +79,7 @@ class LSPCompletionRequest(BaseModel):
     position: LSPPositionModel
     triggerCharacter: str
     code: str
+    source_position: LSPPositionModel | None = None
 
 
 class LSPContentsModel(BaseModel):

@@ -144,9 +144,9 @@ The available functions are listed in the following lines. Please use hover (mou
     """in the left editor window to get more specific information about a particular function. """
     """Furthermore, auto-completion will try to suggest possible parameters.
 
-set_value(value_index/name, value)
-trigger_value(value_index/name)
-read_value(value_index/name)
+set_value(value_index/name, value) (deprecated)
+trigger_value(value_index/name) (deprecated)
+read_value(value_index/name) (deprecated)
 wait(seconds, until, message, silent)
 input(query, timeout, default_value)
 input_bool(query, timeout, default_value)
@@ -156,6 +156,12 @@ print(*args, sep, end, file, flush)
 init_datafile(filename, comment, append, print_header, ntot (deprecated),
               reset_meta_data, reset_date)
 measure_system(print_setpoint, print_data, print_telemetry)
+
+Class-variable parameters and devices are accessed through the merged system,
+e.g. system.<SystemClass>.<parameter> and system.<SystemClass>.<device>.
+Devices are live driver instances only while the measurement is open.
+The legacy add_dev/add_param authoring methods and the
+set_value/read_value/trigger_value builtins are deprecated in 8.7.0.
 
 In addition, the following variables are available. Please use help to get a list of """
     """available parameters and devices. Note that user variable names must not start with """
@@ -1009,12 +1015,14 @@ class MainWindow(LogWindowMixin, MMainWindow):
         if system_info.parameters:
             rows = "".join(
                 f"<tr><td>{p.index}</td>"
-                f"<td>{f'<b>{p.name}</b>' if p.settable else p.name}</td></tr>"
+                f"<td>{f'<b>{p.name}</b>' if p.settable else p.name}</td>"
+                f"<td>{f'{p.accessor}.{p.attr_name}' if p.accessor and p.attr_name else ''}</td>"
+                "</tr>"
                 for p in system_info.parameters.values()
             )
             text += (
                 f"<h3>Parameters</h3>Settable items in <b>boldface</b>"
-                f"{table_open}{th('Index')}{th('Name')}</tr>{rows}</table>"
+                f"{table_open}{th('Index')}{th('Name')}{th('Dot access')}</tr>{rows}</table>"
             )
         if system_info.devices:
             rows = "".join(

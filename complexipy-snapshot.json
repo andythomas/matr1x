@@ -138,10 +138,6 @@
     "file_name": "base.py",
     "functions": [
       {
-        "name": "System::set",
-        "complexity": 18
-      },
-      {
         "name": "System::init_datafile",
         "complexity": 22
       },
@@ -152,10 +148,6 @@
       {
         "name": "System::_device_query",
         "complexity": 26
-      },
-      {
-        "name": "Parameter::__init__",
-        "complexity": 48
       }
     ]
   },

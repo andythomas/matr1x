@@ -60,6 +60,7 @@ from matr1x.core.util import (
 from matr1x.gui.helpers import is_dark
 from matr1x.gui.mixins import AutoSlot, FileDropMixin, LoggerMixin, ThemeChangeMixin
 
+from .completions import public_completions
 from .lsp_client import LSPClient
 from .lsp_protocol import JsonRpcNotification, LSPServer
 from .lsp_types import (
@@ -386,6 +387,7 @@ class EditorBackend(QObject):
         except ValidationError:
             return
         self.contentChanged.emit(completion_request.code)
+        completion_request.source_position = completion_request.position.model_copy()
         completion_request.position.line = (
             completion_request.position.line + SCRIPT_OFFSET + self._system_info.stub_length - 1
         )
@@ -968,7 +970,7 @@ class CodeEditor(ThemeChangeMixin, FileDropMixin, QWebEngineView, LoggerMixin):
         if completion_result.value.error is not None or completion_result.value.result is None:
             return
         completions = self._process_lsp_completions(completion_result.value.result)
-        filtered = [item for item in completions if not item["label"].startswith("_")]
+        filtered = public_completions(self._system_info, completion_request, completions)
         js_command = (
             f"window.showCompletions({completion_request.requestId}, {json.dumps(filtered)})"
         )

@@ -25,7 +25,7 @@ from contextlib import contextmanager
 from threading import Lock
 from typing import Any, TextIO
 
-from matr1x.core.system import System
+from matr1x.core.system import Device, Parameter, System
 from matr1x.devices.dummy import dummy
 
 # -----------------------------------------------------------------------------
@@ -129,24 +129,21 @@ def tap() -> Generator[Callable[..., None], None, None]:
 class TapinSystem(System):
     """Measurement system reporting arguments as events for tests."""
 
+    dev: Device[dummy] = Device(dummy, args=("TCPIP::localhost::10008::SOCKET",))
+
+    dev_value: Parameter[float] = Parameter(
+        name="dev",
+        unit="unit",
+        setter="set_p1",
+        getter=["dev", "p1"],
+        trigger=["dev", "trg"],
+    )
+
     def __init__(self) -> None:
         """Initialize the measurement system and emit an '__init__' event."""
         super().__init__()
         with tap() as emit:
             emit("__init__")
-        # Instantiate and wire devices/parameters as before.
-        self.add_dev(
-            "dev",
-            dummy,
-            args=("TCPIP::localhost::10008::SOCKET",),
-        )
-        self.add_param(
-            "dev",
-            "unit",
-            setter="set_p1",
-            getter=["dev", "p1"],
-            trigger=["dev", "trg"],
-        )
 
     def set(self, *args: Any, **kwargs: Any) -> None:
         """
@@ -175,6 +172,6 @@ class TapinSystem(System):
 
         If the value is negative, raise a ValueError.
         """
-        self.devs["dev"].p1 = value
+        self.dev.p1 = value
         if value < 0:
             raise ValueError("Value must be non-negative")
