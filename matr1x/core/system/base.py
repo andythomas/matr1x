@@ -1019,6 +1019,8 @@ class System:
         self._reporter: Callable[[MeasurementData], None] | None = None
         # initialize lists for later use
         self.parameters: list[Parameter | ReadOnlyParameter] = self._initial_parameters()
+        # per-parameter flag: True if the next read must trigger first
+        self._needs_trigger: list[bool] = [True] * len(self.parameters)
 
         # initialize devices dict
         self.devs = {}
@@ -1562,6 +1564,7 @@ class System:
                 trigger_kwargs=trigger_kwargs,
             )
         )
+        self._needs_trigger.append(True)
 
     @deprecated(
         "System.add_dev() is deprecated since 8.7.0; declare the device "
@@ -1791,6 +1794,7 @@ class System:
         """Clear all system parameters."""
         # del self.parameters
         self.parameters = []
+        self._needs_trigger = []
 
     def _inform_exception(self, i, func, action):
         """
@@ -1885,6 +1889,8 @@ class System:
             self._inform_exception(i, setter, "setting")
             raise
 
+        # a new setpoint requires a fresh trigger before the next read
+        self._needs_trigger[idx] = True
         return values
 
     def _set_by_func(self, func, value, args, kwargs):
@@ -2006,6 +2012,7 @@ class System:
             except Exception:
                 self._inform_exception(i, trigger, "triggering")
                 raise
+            self._needs_trigger[idx] = False
 
     def _call_func(self, func, args, kwargs):
         """
@@ -2132,13 +2139,44 @@ class System:
         for i in range(len(self.columns)):
             self.trigger_value(i)
 
+    def _read_with_getter(self, i: str | int, idx: int) -> Any:
+        """Read one parameter through its getter, triggering first if needed."""
+        parameter = self.parameters[idx]
+        if parameter.trigger is not None and self._needs_trigger[idx]:
+            # the read must not miss its trigger: fire it first
+            self.trigger_value(idx)
+        try:
+            if callable(parameter.getter):
+                value = self._call_func(
+                    parameter.getter, parameter.getter_args, parameter.getter_kwargs
+                )
+            elif isinstance(parameter.getter, str):
+                value = self._call_attr(
+                    parameter.getter, parameter.getter_args, parameter.getter_kwargs
+                )
+            else:
+                value = self._call_by_list(
+                    parameter.getter, parameter.getter_args, parameter.getter_kwargs
+                )
+        except Exception:
+            self._inform_exception(i, parameter.getter, "reading")
+            raise
+        # the read consumed the triggered result: the next read
+        # must trigger again
+        if parameter.trigger is not None:
+            self._needs_trigger[idx] = True
+        return value
+
     def read_value(self, i: str | int) -> Any:
         """
         Fetch readout value of parameter using the getter.
 
         Takes the column name or index and reads the
         corresponding parameter as defined by the getter of the
-        parameter. If the getter is None, returns nan.
+        parameter. If the getter is None, returns nan. If the
+        parameter declares a trigger and no trigger has run since
+        the last set or read of the parameter, the trigger is
+        executed before the getter.
 
         Parameters
         ----------
@@ -2159,23 +2197,12 @@ class System:
         else:
             raise ValueError(f"Invalid index or name: {i}")
         getter = self.parameters[idx].getter
-        args = self.parameters[idx].getter_args
-        kwargs = self.parameters[idx].getter_kwargs
         if getter is not None:
-            try:
-                if callable(getter):
-                    return self._call_func(getter, args, kwargs)
-                if isinstance(getter, str):
-                    return self._call_attr(getter, args, kwargs)
-                return self._call_by_list(getter, args, kwargs)
-            except Exception:
-                self._inform_exception(i, getter, "reading")
-                raise
-        else:
-            # if get func is None, return "nan" or list of "nan"
-            if isinstance(self.parameters[idx].name, (list, tuple)):
-                return ["nan"] * len(self.parameters[idx].name)
-            return "nan"
+            return self._read_with_getter(i, idx)
+        # if get func is None, return "nan" or list of "nan"
+        if isinstance(self.parameters[idx].name, (list, tuple)):
+            return ["nan"] * len(self.parameters[idx].name)
+        return "nan"
 
     def set(self, *args, **kwargs) -> None:
         """

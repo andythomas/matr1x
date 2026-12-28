@@ -209,6 +209,7 @@ class MergedSystem(System):
                 print(f"removing duplicated column {parameter.name} from merged system")  # noqa: T201
                 continue
             self.parameters.append(parameter)
+            self._needs_trigger.append(True)
             self._parameter_owners.append((subsystem, local_index))
             self._parameter_accessors.append(subsystem.accessor_name)
 
